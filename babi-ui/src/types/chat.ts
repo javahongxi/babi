@@ -39,6 +39,7 @@ export interface UIConfig {
   badge?: string
   defaultModel?: string
   models?: ModelInfo[]
+  speech?: { enabled: boolean }
 }
 
 export interface WorkspaceItem {

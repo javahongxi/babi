@@ -9,7 +9,9 @@ public record DashScopeProperties(
         @NestedConfigurationProperty
         ChatProperties chat,
         @NestedConfigurationProperty
-        ImageProperties image
+        ImageProperties image,
+        @NestedConfigurationProperty
+        SpeechProperties speech
 ) {
     static final String PREFIX = "babi.dashscope";
 }

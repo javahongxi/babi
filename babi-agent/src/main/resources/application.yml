@@ -4,6 +4,9 @@ server:
 spring:
   application:
     name: babi-agent
+  codec:
+    # 语音识别接口按原始字节接收录音，需放开默认 256KB 的聚合上限
+    max-in-memory-size: 16MB
 
 babi:
   agent:
@@ -28,3 +31,8 @@ babi:
     image:
       model: qwen-image-3.0-pro
       prompt-extend: true
+    speech:
+      enabled: true
+      asr-model: qwen-audio-3.1-asr-flash
+      tts-model: cosyvoice-v3-flash
+      voice: longanyang

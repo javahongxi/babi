@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, watch } from 'vue'
 import { useChat } from './composables/useChat'
+import { useSpeech } from './composables/useSpeech'
 import { useWorkspace } from './composables/useWorkspace'
 import { useTheme } from './composables/useTheme'
 import { useConnection } from './composables/useConnection'
@@ -14,9 +15,23 @@ import FilePreview from './components/FilePreview.vue'
 import Lightbox from './components/Lightbox.vue'
 
 const chat = useChat()
+const speech = useSpeech()
 const workspace = useWorkspace()
 const conn = useConnection()
 const { theme, init: initTheme, toggle: toggleTheme } = useTheme()
+
+async function toggleRecording() {
+  if (speech.recording.value) {
+    await speech.stopRecording()
+  } else {
+    await speech.startRecording()
+  }
+}
+
+// 识别完成后自动作为一条消息发送（手动停止与超时自动停止都走这里）
+watch(speech.lastTranscript, (transcript) => {
+  if (transcript?.text) chat.sendMessage(transcript.text)
+})
 
 onMounted(async () => {
   initTheme()
@@ -65,8 +80,15 @@ onUnmounted(() => conn.stop())
         />
         <InputArea
           :is-streaming="chat.isStreaming.value"
+          :speech-available="speech.available.value"
+          :recording="speech.recording.value"
+          :transcribing="speech.transcribing.value"
+          :auto-speak="speech.autoSpeak.value"
+          :speech-error="speech.error.value"
           @send="chat.sendMessage"
           @interrupt="chat.interrupt"
+          @voice="toggleRecording"
+          @toggle-speak="speech.toggleAutoSpeak"
         />
       </div>
       <FilePreview

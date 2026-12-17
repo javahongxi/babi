@@ -2,10 +2,19 @@
 import { ref, nextTick, watch, onBeforeUnmount } from 'vue'
 import { fetchWorkspaceFiles } from '../api/client'
 
-defineProps<{ isStreaming: boolean }>()
+defineProps<{
+  isStreaming: boolean
+  speechAvailable?: boolean
+  recording?: boolean
+  transcribing?: boolean
+  autoSpeak?: boolean
+  speechError?: string
+}>()
 const emit = defineEmits<{
   send: [message: string]
   interrupt: []
+  voice: []
+  'toggle-speak': []
 }>()
 
 const text = ref('')
@@ -149,6 +158,11 @@ function autoResize(e: Event) {
 
 <template>
   <div class="input-area">
+    <div v-if="speechAvailable && (recording || transcribing || speechError)" class="speech-hint">
+      <span v-if="recording">正在录音，再次点击 ⏹ 结束并发送</span>
+      <span v-else-if="transcribing">识别中...</span>
+      <span v-else class="speech-error">{{ speechError }}</span>
+    </div>
     <div class="input-inner">
       <div v-if="mentionOpen" class="mention-menu">
         <div v-if="mentionLoading && mentionItems.length === 0" class="mention-empty">搜索中...</div>
@@ -176,6 +190,20 @@ function autoResize(e: Event) {
         @blur="closeMention"
       />
       <button
+        v-if="speechAvailable"
+        class="icon-btn speak-btn"
+        :class="{ active: autoSpeak }"
+        :title="autoSpeak ? '关闭自动朗读' : '开启自动朗读'"
+        @click="emit('toggle-speak')"
+      >{{ autoSpeak ? '🔊' : '🔇' }}</button>
+      <button
+        v-if="speechAvailable"
+        class="icon-btn"
+        :class="{ recording }"
+        :title="recording ? '结束录音' : '语音输入'"
+        @click="emit('voice')"
+      >{{ recording ? '⏹' : '🎤' }}</button>
+      <button
         v-if="!isStreaming"
         :disabled="!text.trim()"
         @click="handleSend"
@@ -186,11 +214,13 @@ function autoResize(e: Event) {
 </template>
 
 <style scoped>
-.input-area { padding: 16px 24px; display: flex; justify-content: center; }
+.input-area { padding: 16px 24px; display: flex; flex-direction: column; align-items: center; }
 .input-inner { max-width: 1100px; width: 100%; position: relative; display: flex; align-items: flex-end; }
+.speech-hint { max-width: 1100px; width: 100%; font-size: 12px; color: var(--text-muted); padding: 0 2px 6px; }
+.speech-error { color: #ea4335; }
 textarea {
   flex: 1; border: 1px solid var(--border); border-radius: 8px;
-  padding: 12px 80px 12px 14px; font-size: 16px; font-family: inherit;
+  padding: 12px 160px 12px 14px; font-size: 16px; font-family: inherit;
   resize: none; outline: none; min-height: 48px; max-height: 120px;
   line-height: 1.5; background: var(--bg); color: var(--text);
 }
@@ -202,6 +232,15 @@ button {
 }
 button:hover { opacity: 0.9; }
 button:disabled { background: #ccc; cursor: not-allowed; }
+.icon-btn {
+  right: 70px; width: 36px; padding: 0; font-size: 16px;
+  background: none; border: 1px solid var(--border); color: var(--text);
+}
+.icon-btn:hover { opacity: 1; border-color: var(--accent); }
+.icon-btn.active { border-color: var(--accent); color: var(--accent); }
+.icon-btn.recording { background: #ea4335; border-color: #ea4335; color: #fff; animation: pulse 1.2s infinite; }
+.speak-btn { right: 112px; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 .stop-btn { background: #ea4335; }
 .stop-btn:hover { background: #c5221f; }
 .mention-menu {

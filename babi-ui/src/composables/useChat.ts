@@ -2,8 +2,10 @@ import { ref, reactive, readonly } from 'vue'
 import type { ChatMessage, ModelInfo, UIConfig } from '../types/chat'
 import { SUBAGENT_TOOLS } from '../types/chat'
 import { fetchUIConfig, deleteSession, deleteMemory, interruptChat } from '../api/client'
+import { useSpeech } from './useSpeech'
 
 export function useChat() {
+  const speech = useSpeech()
   const messages = ref<ChatMessage[]>([])
   const isStreaming = ref(false)
   const models = ref<ModelInfo[]>([])
@@ -21,6 +23,7 @@ export function useChat() {
       if (config.badge) badge.value = config.badge
       if (config.models) models.value = config.models
       if (config.defaultModel) selectedModel.value = config.defaultModel
+      speech.setAvailable(config.speech?.enabled ?? false)
     } catch (e) {
       console.warn('Failed to load UI config:', e)
     }
@@ -28,6 +31,9 @@ export function useChat() {
 
   async function sendMessage(text: string) {
     if (!text.trim() || isStreaming.value) return
+
+    // 新一轮回复开始前，打断上一轮尚未播完的朗读
+    speech.stop()
 
     messages.value.push({ role: 'user', content: text.trim() })
 
@@ -99,6 +105,7 @@ export function useChat() {
       isStreaming.value = false
       streamingStarted.value = false
       abortController = null
+      speech.flush()
     }
   }
 
@@ -110,6 +117,7 @@ export function useChat() {
     switch (event) {
       case 'token':
         msg.content = (msg.content || '') + (parsed.data || '')
+        speech.feedToken(parsed.data || '')
         if (!streamingStarted.value) streamingStarted.value = true
         break
       case 'reasoning':
@@ -158,6 +166,7 @@ export function useChat() {
 
   async function interrupt() {
     abortController?.abort()
+    speech.stop()
     await interruptChat(sessionId.value).catch(() => {})
   }
 
