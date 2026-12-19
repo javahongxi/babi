@@ -1,6 +1,6 @@
 # Babi Agent ♻️
 
-本地优先的 AI 办公助手，基于 Spring AI 2.1（Spring Boot 4.2）构建。Agent 引擎、工具执行与会话存储全部运行在用户本机，模型 API 直连，无需远端后端，文件与对话数据不离开本机。编码辅助是核心能力之一。
+本地优先的 AI 办公助手，基于 Spring AI 2.1 构建。Agent 引擎、工具执行与会话存储全部运行在用户本机，模型 API 直连，无需远端后端，文件与对话数据不离开本机。编码辅助是核心能力之一。
 
 | 模块            | 技术栈                    | 说明                           |
 |-----------------|---------------------------|--------------------------------|
@@ -57,8 +57,6 @@ export GITHUB_TOKEN=your_github_token
 
 ## 快速开始
 
-### Web 聊天界面（推荐）
-
 ```bash
 # 1. 启动后端 http://localhost:8888
 mvn spring-boot:run -pl babi-spring
@@ -71,17 +69,7 @@ npm run dev
 
 支持 Markdown 实时渲染、工具调用状态可视化、多轮会话（Session ID 隔离上下文）。
 
-### babi-ui（唯一前端）
-
-babi-ui 用 Vue 3 + TypeScript 实现聊天界面，是 Babi Agent 的唯一前端，后端不再内置静态页面。
-
-```bash
-cd babi-ui
-npm run dev       # 开发预览 http://localhost:5173；/api 代理到本地 8888（需先启动 babi-spring）
-npm run build     # 产出到 babi-ui/dist/，可部署到任意静态服务器
-```
-
-代理目标端口写在 `vite.config.ts`，默认指向 8888。
+babi-ui 用 Vue 3 + TypeScript 实现聊天界面，是 Babi Agent 的唯一前端，后端不再内置静态页面；`/api` 代理目标端口写在 `vite.config.ts`，默认指向 8888。`npm run build` 产出到 `babi-ui/dist/`，可部署到任意静态服务器。
 
 前端特性：
 
