@@ -1,50 +1,69 @@
 server:
   port: 8888
+  netty:
+    # 前端 EventSource 以 GET 传长消息，默认 4096 会触发 TooLongHttpLineException
+    max-header-size: 65536
 
 spring:
   application:
     name: babi-spring
-  datasource:
-    # RAG 示例依赖 PgVector（起 PG 后在本模块目录执行 psql -f init_ai_demo.sql 建库建表）
-    url: jdbc:postgresql://localhost:5432/ai_demo
-    username: ai_user
-    password: ai_user
+  codec:
+    # 语音识别接口按原始字节接收录音，需放开默认 256KB 的聚合上限
+    max-in-memory-size: 16MB
   ai:
+    # 只启用 OpenAI 兼容模式的 Embedding（知识库向量化走 DashScope），
+    # chat/image/audio 全部关闭 —— chat 由自研 DashScopeChatModel 直连
     model:
+      chat: none
+      image: none
       audio:
-        speech: none # 禁用 OpenAI Audio Speech 自动配置，使用自定义 DashScopeTtsModel
+        speech: none
+        transcription: none
+      embedding: openai
     openai:
-      api-key: ${OPENAI_API_KEY:}
+      api-key: ${DASHSCOPE_API_KEY:}
       base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
-      chat:
-        model: qwen3.7-plus
-        temperature: 0.7
-      image:
-        model: wan2.7-image-pro # 图片生成模型（DashScope文生图）
-      audio:
-        speech:
-          model: cosyvoice-v3-plus # TTS 文字转语音模型（DashScope CosyVoice V3）
-          voice: longanyang # 语音角色（龙安洋，cosyvoice-v3-plus 标杆音色）
       embedding:
-        model: text-embedding-v3   # Embedding 模型（用于 RAG 向量化）
-    vectorstore:
-      pgvector:
-        dimensions: 1024           # text-embedding-v3 向量维度
-        initialize-schema: false   # 设为false，手动执行 init_ai_demo.sql 初始化
+        model: text-embedding-v4
+        dimensions: 1024
+
+babi:
+  agent:
+    workspace: ~/babi-workspace
+    enable-task-list: true
+    tool-limits:
+      max-calls-per-tool: 40
+      max-total-tool-calls: 150
+      on-limit-exceeded: THROW
+    knowledge:
+      enabled: true
+      embedding-model: text-embedding-v4
+      dimensions: 1024
+      top-k: 5
+      store-dir: ~/.babi/knowledge
+  dashscope:
+    api-key: ${DASHSCOPE_API_KEY:}
     chat:
-      memory:
-        repository:
-          jdbc:
-            initialize-schema: always  # 自动创建 spring_ai_chat_memory 表
-    mcp:
-      server:
-        name: babi-spring-mcp-server
-        version: 1.0.0
-        protocol: streamable
-        type: sync
+      model: qwen3.8-flash
+      fallback-model: dashscope:deepseek-v4-flash
+      temperature: 0.7
+      top-p: 0.9
+      enable-search: false
+    image:
+      model: qwen-image-3.0-pro
+      prompt-extend: true
+    speech:
+      enabled: true
+      asr-model: qwen-audio-3.1-asr-flash
+      tts-model: cosyvoice-v3-flash
+      voice: longanyang
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+
+logging:
+  level:
+    org.hongxi.babi: INFO

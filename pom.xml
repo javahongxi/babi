@@ -17,12 +17,11 @@
     <url>https://github.com/javahongxi/babi</url>
 
     <modules>
-        <module>babi-agent</module>
         <module>babi-spring</module>
     </modules>
 
     <properties>
-        <agentscope.version>2.0.5</agentscope.version>
+        <spring-ai.version>2.1.1</spring-ai.version>
     </properties>
 
     <build>

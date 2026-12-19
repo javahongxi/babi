@@ -1,14 +1,21 @@
 # Babi Agent ♻️
 
-本地优先的 AI 办公助手，基于阿里巴巴通义实验室开源的 AgentScope Java 构建。Agent 引擎、工具执行与会话存储全部运行在用户本机，模型 API 直连，无需远端后端，文件与对话数据不离开本机。编码辅助是核心能力之一。
+本地优先的 AI 办公助手，基于 Spring AI 2.1（Spring Boot 4.2）构建。Agent 引擎、工具执行与会话存储全部运行在用户本机，模型 API 直连，无需远端后端，文件与对话数据不离开本机。编码辅助是核心能力之一。
 
-| 模块            | 技术栈                    | 说明                               |
-|-----------------|---------------------------|------------------------------------|
-| **babi-agent**  | AgentScope Java 2.0.5     | 产品后端主干，Web + CLI 双模式     |
-| **babi-ui**     | Vue 3 + TypeScript + Vite | 产品唯一前端，可定制聊天界面       |
-| **babi-spring** | Spring AI 2.1             | 示例学习模块，与产品无关，互不干扰 |
+| 模块            | 技术栈                    | 说明                           |
+|-----------------|---------------------------|--------------------------------|
+| **babi-spring** | Spring AI 2.1.1           | 产品后端主干，Web API          |
+| **babi-ui**     | Vue 3 + TypeScript + Vite | 产品唯一前端，可定制聊天界面   |
 
-> 历史上的 LangGraph4j / Spring AI 对照实现已归档至 `archive/multi-framework` 分支（tag: `v0.9-multi-framework`）。
+> 基于 AgentScope Java 的上一代实现（含 CLI 模式）已归档至 `archive/agentscope` 分支（tag: `v0.9-agentscope`）；更早的三框架对照实现归档于 `archive/multi-framework` 分支（tag: `v0.9-multi-framework`）。
+
+## 架构要点
+
+- **模型接入** — 自研 `DashScopeChatModel` 直连 DashScope SDK，按模型自动路由文本/多模态端点；流式下工具调用分片累积合并，兼容 Spring AI 的流式聚合
+- **会话持久化** — Spring AI 2.1 Session API（`SessionMemoryAdvisor` + `JsonFileSessionRepository`），会话事件流落盘 `~/.babi/sessions/`，消息/推理/工具调用以有序 MessagePart 保存，跨重启恢复
+- **思考过程展示** — 模型 reasoning 以 `ReasoningPart` 随流发出，前端折叠区块可视化
+- **工具通知** — `NotifyingToolCallingManager` 包装默认实现，工具调用与结果经 `ToolEventBus` 按会话推送 SSE（`tool_call` / `tool_result` 事件）
+- **工具调用限额** — 单工具/总调用次数上限与超限策略可配置（`babi.agent.tool-limits.*`）
 
 ## 特性
 
@@ -23,13 +30,9 @@
 - **GitHub 集成** — 通过 API 操作 Issues、PR、仓库、Pinned Repos 等
 - **本地知识库** — 文档（pdf/docx/txt/md/rst）分块向量化持久化到本机，支持语义检索，提供增删查列四类工具
 - **任务追踪** — 通过 todo_write 工具管理待办事项，追踪多步骤任务执行进度
-- **Subagent 协作** — 声明式定义子 agent 角色，派发专项任务并行执行，内置代码评审、测试、调研、文档四类角色
 - **Skills 扩展** — Markdown 定义的可复用工作流指令，支持全局、Babi 专属、项目级三级加载
 - **事件实时推送** — 总线按会话隔离接管工具调用链，调用的工具名和成败状态实时推送前端
-- **双端交互** — Web 聊天界面（Markdown 渲染 + 工具状态可视化）与 CLI 两种模式
-- **会话持久化** — 基于文件的会话存储，跨重启保持对话上下文
 - **会话中断** — 用户可随时终止 LLM 生成，真正停止 token 输出以节省资源消耗
-- **思考过程展示** — 实时展示 LLM 推理过程（reasoning），以可折叠区块可视化呈现
 - **图片生成** — 优先使用 Skills 扩展，找不到技能时使用内置的 generate_image 工具
 - **模型选择** — 前端下拉框动态切换模型，支持 Qwen、DeepSeek、GLM 等系列模型
 
@@ -37,12 +40,12 @@
 
 默认使用 Qwen 系列模型：
 
-| 模块            | 模型          | SDK                                   | 环境变量            |
-|-----------------|---------------|---------------------------------------|---------------------|
-| **babi-agent**  | qwen3.8-flash | agentscope-extensions-model-dashscope | `DASHSCOPE_API_KEY` |
-| **babi-spring** | qwen3.7-plus  | spring-ai-starter-model-openai        | `OPENAI_API_KEY`    |
+| 模块            | 模型          | SDK                          | 环境变量            |
+|-----------------|---------------|------------------------------|---------------------|
+| **babi-spring** | qwen3.8-flash | dashscope-sdk-java（自研适配） | `DASHSCOPE_API_KEY` |
 
-> babi-agent 支持配置备用模型，当主模型不可用时，自动切换到备用模型，这是由框架支持的。
+> 支持配置备用模型（`babi.dashscope.chat.fallback-model`），前端可动态切换。
+> 知识库向量化走 DashScope 的 OpenAI 兼容端点（`text-embedding-v4`），复用同一个 API Key。
 
 ```bash
 # 阿里云百炼 API Key
@@ -57,8 +60,8 @@ export GITHUB_TOKEN=your_github_token
 ### Web 聊天界面（推荐）
 
 ```bash
-# 1. 启动后端 http://localhost:8900
-mvn spring-boot:run -pl babi-agent
+# 1. 启动后端 http://localhost:8888
+mvn spring-boot:run -pl babi-spring
 
 # 2. 启动前端 http://localhost:5173
 cd babi-ui
@@ -74,41 +77,17 @@ babi-ui 用 Vue 3 + TypeScript 实现聊天界面，是 Babi Agent 的唯一前�
 
 ```bash
 cd babi-ui
-npm run dev       # 开发预览 http://localhost:5173；/api 代理到本地 8900（需先启动 babi-agent）
+npm run dev       # 开发预览 http://localhost:5173；/api 代理到本地 8888（需先启动 babi-spring）
 npm run build     # 产出到 babi-ui/dist/，可部署到任意静态服务器
 ```
 
-代理目标端口写在 `vite.config.ts`，默认指向 8900。
+代理目标端口写在 `vite.config.ts`，默认指向 8888。
 
 前端特性：
 
 - **热模块替换** — Vite 监听源码，改文件即时推送到浏览器，无需重启后端或手动刷新
 - **组件化 + 类型化** — 界面拆成独立组件，`types/chat.ts` 以 TypeScript 建模后端契约，字段不符编译期即报错
 - **按需加载** — highlight.js 仅注册常用语言，产物体积可控
-
-### 命令行模式
-
-```bash
-# 一键安装（构建 + 配置环境变量，之后终端直接输入 babi 启动）
-./install.sh
-
-# 安装后使用（默认以当前目录为工作区）
-babi                            # 启动 Babi Agent
-babi --workspace ~/other-project # 指定其他工作区（可选）
-```
-
-> 开发调试时也可直接运行：`mvn exec:java -pl babi-agent`
-
-### Spring AI 示例学习（babi-spring）
-
-babi-spring 是独立的 Spring AI 学习示例模块，端口 8888，自带演示页 `http://localhost:8888/`
-
-```bash
-export OPENAI_API_KEY=your_api_key
-mvn spring-boot:run -pl babi-spring
-```
-
-覆盖的 Spring AI 用法：Chat/流式、Prompt 模板、ChatMemory、Tool Calling、ReAct Agent、Vision、TTS、图片生成、MCP Server、PgVector RAG、长期记忆。其中 RAG 相关端点需要 PgVector（PG 库 `ai_demo`），其余端点有 API Key 即可体验。
 
 ## Skills 扩展
 
@@ -124,10 +103,10 @@ Skills 是 Markdown 格式的可复用工作流指令，从以下目录自动加
 - **单文件**：`my-skill.md`
 - **目录格式**：`my-skill/SKILL.md`
 
-## 卸载
+## 路线图
 
-```bash
-./uninstall.sh
-```
+- **Subagent 协作** — 声明式子 agent 角色派发（AgentScope 内置能力，Spring AI 侧待按 2.1 范式重建，事件协议 `subagent` 通道已预留）
+- **人工审批** — 高危工具执行前确认（基于 `@Tool(requiresConfirmation)`）
+- **MCP 工具** — 接入 Spring AI 无状态 MCP（Streamable HTTP）客户端
 
 &copy; [hongxi.org](http://hongxi.org)

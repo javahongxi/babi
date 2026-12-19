@@ -2,13 +2,8 @@ package org.hongxi.babi.spring.tool;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -17,126 +12,104 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 
 /**
- * Web 搜索工具（基于 Tavily Search API）
- * <p>
- * 提供实时网络搜索能力，AI 模型在需要获取最新信息时会自动调用。
- * 需要配置 TAVILY_API_KEY 环境变量（免费额度：1000 次/月）。
- * 申请地址：https://tavily.com
- * </p>
+ * Tool for searching the web using the Tavily Search API.
  *
- * @author javahongxi
+ * <p>Provides real-time web search results optimized for AI agents.
+ * Requires {@code TAVILY_API_KEY} environment variable (free tier: 1000 calls/month).
+ * Get your API key at https://tavily.com.
  */
-@Component
 public class WebSearchTool {
-    private static final Logger log = LoggerFactory.getLogger(WebSearchTool.class);
 
-    private final HttpClient httpClient;
-    private final String apiKey;
-    private final ObjectMapper objectMapper;
+    private static final String TAVILY_API_URL = "https://api.tavily.com/search";
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    public WebSearchTool(@Value("${TAVILY_API_KEY:}") String apiKey) {
-        this.apiKey = apiKey != null && !apiKey.isEmpty() ? apiKey : System.getenv("TAVILY_API_KEY");
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
+    private final HttpClient client;
+
+    public WebSearchTool() {
+        this.client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(15))
                 .build();
-        this.objectMapper = new ObjectMapper();
     }
 
-    /**
-     * 搜索网络信息
-     *
-     * @param query      搜索关键词
-     * @param maxResults 最大结果数（1-10）
-     * @return 搜索结果
-     */
-    @Tool(name = "web_search", description = """
-            搜索网络获取实时信息。当用户询问「最近」「最新」「当前」「现在」等时效性问题时必须调用此工具，
-            包括但不限于：最新电影/新闻/事件/价格/版本发布/体育赛事等。你的训练数据有截止日期，无法回答训练之后发生的事情。
-            返回搜索结果的标题、摘要和链接。
-            """)
+    @Tool(name = "web_search", description = "Search the web for real-time information using Tavily AI search. "
+            + "Use when you need up-to-date information about current events, news, "
+            + "weather, prices, or any topic requiring recent data beyond your training cutoff.")
     public String webSearch(
-            @ToolParam(description = "搜索关键词，尽量具体明确。如需时效性信息可加上年份，如 '2026年最新电影'") String query,
-            @ToolParam(description = "最大结果数量（1-10，默认 5）", required = false) Integer maxResults) {
-        log.info("webSearch: {}", query);
-
-        if (apiKey == null || apiKey.isEmpty()) {
-            return "Web 搜索功能未配置。请设置 TAVILY_API_KEY 环境变量。\n"
-                    + "申请地址：https://tavily.com（免费额度：1000 次/月）";
+            @ToolParam(description = "Search query. Be specific and concise. "
+                    + "For time-sensitive queries, include the year (e.g. '2026年最新电影').") String query,
+            @ToolParam(description = "Maximum number of results to return (1-10, default 5).", required = false) Integer maxResults,
+            @ToolParam(description = "Limit results to the last N days (0 = no limit, 7 = recent news, "
+                    + "30 = monthly). Use 0 unless freshness matters.", required = false) Integer days) {
+        String apiKey = System.getenv("TAVILY_API_KEY");
+        if (apiKey == null || apiKey.isBlank()) {
+            return "Error: TAVILY_API_KEY environment variable not set.\n"
+                    + "Get your free API key from: https://tavily.com\n"
+                    + "Then set it with: export TAVILY_API_KEY=your_api_key";
         }
 
-        int results = (maxResults != null && maxResults >= 1 && maxResults <= 10) ? maxResults : 5;
+        int clamped = Math.max(1, Math.min(maxResults != null ? maxResults : 5, 10));
+        int effectiveDays = days != null ? days : 0;
 
         try {
-            ObjectNode requestBody = objectMapper.createObjectNode()
-                    .put("query", query)
-                    .put("max_results", results)
-                    .put("include_answer", true);
+            var bodyNode = MAPPER.createObjectNode();
+            bodyNode.put("api_key", apiKey);
+            bodyNode.put("query", query);
+            bodyNode.put("max_results", clamped);
+            if (effectiveDays > 0) {
+                bodyNode.put("days", effectiveDays);
+            }
 
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create("https://api.tavily.com/search"))
-                    .header("Content-Type", "application/json")
-                    .header("Authorization", "Bearer " + apiKey)
+                    .uri(URI.create(TAVILY_API_URL))
                     .timeout(Duration.ofSeconds(30))
-                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(requestBody)))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(MAPPER.writeValueAsString(bodyNode)))
                     .build();
 
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response =
+                    client.send(request, HttpResponse.BodyHandlers.ofString());
 
             if (response.statusCode() != 200) {
-                return "搜索请求失败: HTTP " + response.statusCode();
+                return "Tavily API returned status " + response.statusCode()
+                        + ": " + truncate(response.body(), 500);
             }
 
-            return parseSearchResults(response.body());
+            return parseResults(query, response.body());
 
         } catch (Exception e) {
-            return "搜索失败: " + e.getMessage();
+            return "Search failed: " + e.getMessage();
         }
     }
 
-    private String parseSearchResults(String responseBody) {
+    private static String parseResults(String query, String json) {
         try {
-            JsonNode root = objectMapper.readTree(responseBody);
+            JsonNode root = MAPPER.readTree(json);
+            JsonNode results = root.get("results");
+            if (results == null || !results.isArray() || results.isEmpty()) {
+                return "No search results found. Try rephrasing your query.";
+            }
+
             StringBuilder sb = new StringBuilder();
+            sb.append("Search results for: ").append(query).append("\n");
 
-            // AI 摘要
-            String answer = root.path("answer").asText("");
-            if (!answer.isEmpty()) {
-                sb.append("【AI 摘要】\n").append(answer).append("\n\n");
+            int idx = 1;
+            for (JsonNode r : results) {
+                String title = r.has("title") ? r.get("title").asText() : "No title";
+                String content = r.has("content") ? r.get("content").asText() : "";
+                String url = r.has("url") ? r.get("url").asText() : "";
+                sb.append("[").append(idx++).append("] ").append(title)
+                        .append("\n    ").append(content)
+                        .append("\n    URL: ").append(url).append("\n");
             }
+            return sb.toString().strip();
 
-            // 搜索结果列表
-            JsonNode results = root.path("results");
-            if (results.isArray() && !results.isEmpty()) {
-                sb.append("【搜索结果】\n");
-                int count = 0;
-                for (JsonNode item : results) {
-                    if (count >= 10) break;
-                    String title = textOf(item, "title");
-                    if (title == null) continue;
-                    sb.append(++count).append(". ").append(title).append('\n');
-                    String content = textOf(item, "content");
-                    if (content != null) {
-                        sb.append("   ").append(truncate(content, 200)).append('\n');
-                    }
-                    String url = textOf(item, "url");
-                    if (url != null) {
-                        sb.append("   链接: ").append(url).append('\n');
-                    }
-                }
-            }
-
-            return sb.length() > 0 ? sb.toString() : "未找到相关搜索结果";
         } catch (Exception e) {
-            return "解析搜索结果失败: " + e.getMessage();
+            return "Failed to parse search results: " + e.getMessage();
         }
     }
 
-    private static String textOf(JsonNode node, String field) {
-        JsonNode child = node.path(field);
-        return child.isMissingNode() || child.isNull() ? null : child.asText();
-    }
-
-    private static String truncate(String text, int maxLen) {
-        return text.length() > maxLen ? text.substring(0, maxLen) + "..." : text;
+    private static String truncate(String s, int maxLen) {
+        if (s == null) return "";
+        return s.length() <= maxLen ? s : s.substring(0, maxLen) + "...";
     }
 }
