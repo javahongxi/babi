@@ -55,7 +55,7 @@ function subagentState(state?: ToolEvent['state']): string {
 }
 .tool-event.success { border-left-color: #34a853; }
 .tool-event.error { border-left-color: #ea4335; }
-.tool-event.subagent { border-left-color: #a855f7; }
+.tool-event.subagent { border-left-color: #999; }
 .tool-event.running { opacity: 0.85; }
 .subagent-task { color: var(--text-muted); font-style: italic; }
 .subagent-state { color: var(--accent); margin-left: 6px; font-size: 12px; }

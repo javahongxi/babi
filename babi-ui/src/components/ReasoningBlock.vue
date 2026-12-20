@@ -21,14 +21,14 @@ const isCollapsed = ref(props.collapsed ?? false)
 
 <style scoped>
 .reasoning-block {
-  margin: 8px 0; border-left: 3px solid #a78bfa;
-  background: rgba(167,139,250,0.08); border-radius: 0 6px 6px 0; overflow: hidden;
+  margin: 8px 0; border-left: 3px solid #999;
+  background: var(--code-bg); border-radius: 0 6px 6px 0; overflow: hidden;
 }
 .reasoning-header {
   display: flex; align-items: center; gap: 6px; padding: 6px 12px;
-  cursor: pointer; font-size: 13px; color: #7c3aed; user-select: none; font-weight: 500;
+  cursor: pointer; font-size: 13px; color: var(--text-muted); user-select: none; font-weight: 500;
 }
-.reasoning-header:hover { background: rgba(167,139,250,0.12); }
+.reasoning-header:hover { background: rgba(128,128,128,0.12); }
 .reasoning-header .arrow { transition: transform 0.2s; font-size: 10px; }
 .reasoning-header .arrow.collapsed { transform: rotate(-90deg); }
 .reasoning-content {

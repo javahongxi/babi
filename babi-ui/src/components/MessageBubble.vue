@@ -67,7 +67,7 @@ onMounted(decorate)
 <style scoped>
 .msg { padding: 12px 16px; border-radius: 12px; line-height: 1.7; font-size: 16px; word-break: break-word; }
 .msg.user {
-  max-width: 75%; align-self: flex-end; background: rgba(26,115,232,0.75);
+  max-width: 75%; align-self: flex-end; background: rgba(112,112,112,0.85);
   color: #fff; border-bottom-right-radius: 4px; white-space: pre-wrap;
   border: 1px solid rgba(255,255,255,0.35);
 }

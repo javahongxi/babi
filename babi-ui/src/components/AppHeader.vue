@@ -77,12 +77,12 @@ defineEmits<{
 .app-header { background: var(--header-bg); color: #fff; padding: 12px 24px; }
 .header-inner { max-width: 1100px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
 .header-inner h1 { font-size: 18px; font-weight: 600; margin: 0; }
-.badge { background: rgba(0,210,255,0.2); color: #00d2ff; font-size: 12px; padding: 2px 8px; border-radius: 10px; }
+.badge { background: rgba(255,255,255,0.18); color: #eee; font-size: 12px; padding: 2px 8px; border-radius: 10px; }
 .github-link { margin-left: auto; color: #fff; opacity: 0.8; }
 .github-link:hover { opacity: 1; }
 .speak-toggle { background: none; border: none; padding: 4px; cursor: pointer; color: #fff; opacity: 0.7; display: flex; align-items: center; }
 .speak-toggle:hover { opacity: 1; }
-.speak-toggle.on { opacity: 1; color: #00d2ff; }
+.speak-toggle.on { opacity: 1; color: #fff; }
 .confirm-toggle { background: none; border: none; padding: 4px; cursor: pointer; color: #fff; opacity: 0.7; display: flex; align-items: center; }
 .confirm-toggle:hover { opacity: 1; }
 .confirm-toggle.on { opacity: 1; color: #34a853; }

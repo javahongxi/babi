@@ -73,14 +73,14 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick, true))
 }
 .model-dropdown.open .model-dropdown-menu { display: block; }
 .model-option { padding: 10px 14px; border-radius: 8px; cursor: pointer; transition: background 0.15s; }
-.model-option:hover { background: #f0f4ff; }
-.model-option.selected { background: #e8f0fe; }
-.model-option-title { font-size: 14px; font-weight: 600; color: #1a1a2e; }
+.model-option:hover { background: #f0f0f0; }
+.model-option.selected { background: #e0e0e0; }
+.model-option-title { font-size: 14px; font-weight: 600; color: #333; }
 .model-option-desc { font-size: 12px; color: #888; margin-top: 2px; }
 
 [data-theme="dark"] .model-dropdown-menu { background: #252526; border-color: rgba(255,255,255,0.12); }
 [data-theme="dark"] .model-option-title { color: #e0e0e0; }
 [data-theme="dark"] .model-option-desc { color: #999; }
-[data-theme="dark"] .model-option:hover { background: #2a2d35; }
-[data-theme="dark"] .model-option.selected { background: #2d3338; }
+[data-theme="dark"] .model-option:hover { background: #333333; }
+[data-theme="dark"] .model-option.selected { background: #3d3d3d; }
 </style>
