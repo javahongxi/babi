@@ -7,7 +7,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.part.ReasoningPart;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.model.tool.ToolCallDecision;
+import org.springframework.ai.model.tool.ToolCallDecisions;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -26,10 +29,13 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * Web API for the Babi Agent (Spring AI 2.1 edition).
@@ -105,6 +111,72 @@ public class BabiAgentController {
             return Flux.just(sse("done", Map.of("type", "done", "duplicate", true)));
         }
 
+        return buildMergedStream(sessionId, () -> babiService.streamChat(message, sessionId, model));
+    }
+
+    /**
+     * Resume a paused tool-call batch (Spring AI 2.1 {@code requiresConfirmation}).
+     *
+     * <p>Body: {@code {sessionId, model?, decisions:[{id, allowed, message?}]}}. Allowed
+     * calls run, denied calls answer the model with their message, then the turn continues
+     * and streams exactly like {@code /stream}.
+     */
+    @PostMapping(value = "/confirm/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> confirmStream(@RequestBody Map<String, Object> body) {
+        String sessionId = String.valueOf(body.getOrDefault("sessionId", "default"));
+        Object modelObj = body.get("model");
+        String model = modelObj != null ? String.valueOf(modelObj) : null;
+        List<ToolCallDecision> decisions = parseDecisions(body.get("decisions"));
+        log.info(">>> confirmStream: sessionId='{}', decisions={}", sessionId, decisions.size());
+
+        if (decisions.isEmpty()) {
+            return Flux.just(sse("done", Map.of("type", "done", "error", "no decisions provided")));
+        }
+        if (!activeSessions.add(sessionId)) {
+            log.warn(">>> DUPLICATE confirm rejected: sessionId='{}'", sessionId);
+            return Flux.just(sse("done", Map.of("type", "done", "duplicate", true)));
+        }
+        ToolCallDecisions toolCallDecisions = new ToolCallDecisions(decisions);
+        return buildMergedStream(sessionId, () -> babiService.resume(sessionId, toolCallDecisions, model));
+    }
+
+    /** Parse decision entries from the confirm request body; unknown ids are ignored. */
+    @SuppressWarnings("unchecked")
+    private static List<ToolCallDecision> parseDecisions(Object raw) {
+        List<ToolCallDecision> decisions = new ArrayList<>();
+        if (!(raw instanceof List<?> list)) {
+            return decisions;
+        }
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> m)) {
+                continue;
+            }
+            Map<String, Object> map = (Map<String, Object>) m;
+            Object idObj = map.getOrDefault("id", map.get("key"));
+            if (idObj == null) {
+                continue;
+            }
+            String id = String.valueOf(idObj);
+            boolean allowed = Boolean.parseBoolean(String.valueOf(map.getOrDefault("allowed", "false")));
+            Object msgObj = map.get("message");
+            String message = msgObj != null ? String.valueOf(msgObj) : null;
+            if (allowed) {
+                decisions.add(ToolCallDecision.allow(id));
+            } else if (message != null && !message.isBlank()) {
+                decisions.add(ToolCallDecision.deny(id, message));
+            } else {
+                decisions.add(ToolCallDecision.deny(id));
+            }
+        }
+        return decisions;
+    }
+
+    /**
+     * Merge the tool-event stream (from {@link ToolEventBus}) with the agent response
+     * stream into a single SSE feed. The agent stream is supplied lazily so both the
+     * normal chat path and the confirmation-resume path share this assembly.
+     */
+    private Flux<ServerSentEvent<String>> buildMergedStream(String sessionId, Supplier<Flux<ChatResponse>> agentStream) {
         // 1. Tool events stream — published by NotifyingToolCallingManager around each tool call
         Flux<ServerSentEvent<String>> toolEvents = Flux.defer(() ->
                 toolEventBus.subscribe(sessionId)
@@ -115,6 +187,20 @@ public class BabiAgentController {
                                         "type", "tool_result",
                                         "tool", event.toolName() != null ? event.toolName() : "unknown",
                                         "state", state));
+                            } else if ("TOOL_CONFIRM".equals(event.eventType())) {
+                                Map<String, Object> data = new LinkedHashMap<>();
+                                data.put("type", "tool_confirm");
+                                data.put("tool", event.toolName() != null ? event.toolName() : "unknown");
+                                Object key = event.data() != null ? event.data().get("confirmKey") : null;
+                                if (key != null) {
+                                    data.put("confirmKey", key);
+                                }
+                                if (event.data() != null) {
+                                    Map<String, Object> input = new LinkedHashMap<>(event.data());
+                                    input.remove("confirmKey");
+                                    data.put("toolInput", toJson(input));
+                                }
+                                return sse("tool_confirm", data);
                             } else if ("SUBAGENT".equals(event.eventType())) {
                                 Map<String, Object> data = new LinkedHashMap<>();
                                 data.put("type", "subagent");
@@ -141,7 +227,7 @@ public class BabiAgentController {
         //    Reasoning arrives as ordered MessageParts (2.1), text as deltas.
         Flux<ServerSentEvent<String>> agentEvents = Flux.<ServerSentEvent<String>>create(sink -> {
             try {
-                Disposable disposable = babiService.streamChat(message, sessionId, model)
+                Disposable disposable = agentStream.get()
                         .doOnNext(chatResponse -> {
                             if (sink.isCancelled()) return;
                             for (Generation gen : chatResponse.getResults()) {

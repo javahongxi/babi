@@ -1,17 +1,25 @@
 package org.hongxi.babi.spring.service;
 
+import org.hongxi.babi.spring.advisor.PendingConfirmationRegistry;
 import org.hongxi.babi.spring.session.JsonFileSessionRepository;
 import org.hongxi.babi.spring.util.SessionContextHolder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.model.tool.ToolCallDecisions;
+import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
 import org.springframework.stereotype.Service;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -35,14 +43,19 @@ public class BabiService {
 
     private final ChatClient chatClient;
     private final JsonFileSessionRepository sessionRepository;
+    private final ToolCallingManager toolCallingManager;
+    private final PendingConfirmationRegistry confirmationRegistry;
     /** Tracks active subscriptions per session for interrupt support */
     private final Map<String, Disposable> activeSubscriptions = new ConcurrentHashMap<>();
     /** Tracks active threads per session for thread interrupt */
     private final Map<String, Thread> activeThreads = new ConcurrentHashMap<>();
 
-    public BabiService(ChatClient chatClient, JsonFileSessionRepository sessionRepository) {
+    public BabiService(ChatClient chatClient, JsonFileSessionRepository sessionRepository,
+            ToolCallingManager toolCallingManager, PendingConfirmationRegistry confirmationRegistry) {
         this.chatClient = chatClient;
         this.sessionRepository = sessionRepository;
+        this.toolCallingManager = toolCallingManager;
+        this.confirmationRegistry = confirmationRegistry;
     }
 
     /**
@@ -76,6 +89,69 @@ public class BabiService {
                     activeSubscriptions.remove(sessionId);
                     log.debug("Cleaned up session resources: {}", sessionId);
                 });
+    }
+
+    /**
+     * Resume a tool-call batch paused by {@code @Tool(requiresConfirmation=true)}.
+     *
+     * <p>Applies the user's {@link ToolCallDecisions} through the {@link ToolCallingManager}
+     * (allowed calls run, denied calls answer the model with their deny message), then feeds
+     * the resulting tool responses back through the {@link ChatClient} so the ReAct loop
+     * continues and streams the final answer.
+     *
+     * @param sessionId session with a pending confirmation
+     * @param decisions one decision per pending tool call, keyed by its confirm key
+     * @param model     optional model name override (null = use default)
+     * @return Flux of ChatResponse continuing the turn
+     */
+    public Flux<ChatResponse> resume(String sessionId, ToolCallDecisions decisions, String model) {
+        log.debug("resume: sessionId='{}', decisions={}", sessionId, decisions.decisions().size());
+        PendingConfirmationRegistry.PendingConfirmation pending = confirmationRegistry.remove(sessionId);
+        if (pending == null) {
+            return Flux.error(new IllegalStateException(
+                    "No pending tool confirmation for session '" + sessionId + "'"));
+        }
+        // Run the batch with the user's decisions; the history ends with the tool responses.
+        ToolExecutionResult result = toolCallingManager.executeToolCalls(
+                pending.prompt(), pending.chatResponse(), decisions);
+        List<Message> toolResponses = trailingToolResponses(result.conversationHistory());
+        if (toolResponses.isEmpty()) {
+            log.warn("Resume produced no tool responses for session {}", sessionId);
+            return Flux.empty();
+        }
+        SessionContextHolder.setSessionId(sessionId);
+        activeThreads.put(sessionId, Thread.currentThread());
+        var promptSpec = chatClient.prompt()
+                // SessionMemoryAdvisor already stored the paused assistant (tool-call) message,
+                // so only the new tool responses go forward as this request's instructions.
+                .messages(toolResponses)
+                .advisors(a -> a.param(SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY, sessionId));
+        if (model != null && !model.isBlank()) {
+            promptSpec.options(ToolCallingChatOptions.builder().model(model));
+        }
+        return promptSpec.stream()
+                .chatResponse()
+                .contextWrite(ctx -> ctx.put(SESSION_ID_CTX_KEY, sessionId))
+                .doFinally(sig -> {
+                    SessionContextHolder.clear();
+                    activeThreads.remove(sessionId);
+                    activeSubscriptions.remove(sessionId);
+                    log.debug("Cleaned up resumed session resources: {}", sessionId);
+                });
+    }
+
+    /** Trailing {@link ToolResponseMessage}s of a conversation (the just-run tool results). */
+    private static List<Message> trailingToolResponses(List<Message> history) {
+        List<Message> reversed = new ArrayList<>();
+        for (int i = history.size() - 1; i >= 0; i--) {
+            if (history.get(i) instanceof ToolResponseMessage) {
+                reversed.add(history.get(i));
+            } else {
+                break;
+            }
+        }
+        java.util.Collections.reverse(reversed);
+        return reversed;
     }
 
     /**
@@ -141,6 +217,7 @@ public class BabiService {
      * Clear the session (metadata + event log) for a given session id.
      */
     public void clearMemory(String sessionId) {
+        confirmationRegistry.remove(sessionId);
         sessionRepository.delete(sessionId);
         log.info("Memory cleared for session: {}", sessionId);
     }

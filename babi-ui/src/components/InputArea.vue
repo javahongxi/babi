@@ -7,14 +7,12 @@ defineProps<{
   speechAvailable?: boolean
   recording?: boolean
   transcribing?: boolean
-  autoSpeak?: boolean
   speechError?: string
 }>()
 const emit = defineEmits<{
   send: [message: string]
   interrupt: []
   voice: []
-  'toggle-speak': []
 }>()
 
 const text = ref('')
@@ -159,7 +157,7 @@ function autoResize(e: Event) {
 <template>
   <div class="input-area">
     <div v-if="speechAvailable && (recording || transcribing || speechError)" class="speech-hint">
-      <span v-if="recording">正在录音，再次点击 ⏹ 结束并发送</span>
+      <span v-if="recording">正在录音，再次点击停止图标结束并发送</span>
       <span v-else-if="transcribing">识别中...</span>
       <span v-else class="speech-error">{{ speechError }}</span>
     </div>
@@ -191,24 +189,38 @@ function autoResize(e: Event) {
       />
       <button
         v-if="speechAvailable"
-        class="icon-btn speak-btn"
-        :class="{ active: autoSpeak }"
-        :title="autoSpeak ? '关闭自动朗读' : '开启自动朗读'"
-        @click="emit('toggle-speak')"
-      >{{ autoSpeak ? '🔊' : '🔇' }}</button>
-      <button
-        v-if="speechAvailable"
-        class="icon-btn"
+        class="icon-btn mic-btn"
         :class="{ recording }"
         :title="recording ? '结束录音' : '语音输入'"
         @click="emit('voice')"
-      >{{ recording ? '⏹' : '🎤' }}</button>
+      >
+        <!-- 录音中：停止方块；空闲：话筒线条图标 -->
+        <svg v-if="recording" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+          <rect x="7" y="7" width="10" height="10" rx="2"/>
+        </svg>
+        <svg v-else viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="23"/>
+        </svg>
+      </button>
       <button
         v-if="!isStreaming"
+        class="icon-btn send-btn"
         :disabled="!text.trim()"
+        title="发送"
         @click="handleSend"
-      >发送</button>
-      <button v-else class="stop-btn" @click="emit('interrupt')">停止</button>
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="19" x2="12" y2="5"/>
+          <polyline points="5 12 12 5 19 12"/>
+        </svg>
+      </button>
+      <button v-else class="icon-btn send-btn stop-btn" title="停止" @click="emit('interrupt')">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+          <rect x="7" y="7" width="10" height="10" rx="2"/>
+        </svg>
+      </button>
     </div>
   </div>
 </template>
@@ -220,29 +232,31 @@ function autoResize(e: Event) {
 .speech-error { color: #ea4335; }
 textarea {
   flex: 1; border: 1px solid var(--border); border-radius: 8px;
-  padding: 12px 160px 12px 14px; font-size: 16px; font-family: inherit;
+  padding: 12px 100px 12px 14px; font-size: 16px; font-family: inherit;
   resize: none; outline: none; min-height: 48px; max-height: 120px;
   line-height: 1.5; background: var(--bg); color: var(--text);
 }
 textarea:focus { border-color: var(--accent); }
 button {
-  position: absolute; right: 6px; bottom: 6px; background: var(--accent);
-  color: #fff; border: none; border-radius: 6px; padding: 8px 16px;
-  font-size: 14px; cursor: pointer; height: 36px;
+  position: absolute; bottom: 6px; cursor: pointer;
 }
-button:hover { opacity: 0.9; }
-button:disabled { background: #ccc; cursor: not-allowed; }
 .icon-btn {
-  right: 70px; width: 36px; padding: 0; font-size: 16px;
-  background: none; border: 1px solid var(--border); color: var(--text);
+  width: 36px; height: 36px; padding: 0; border-radius: 50%; border: none;
+  display: flex; align-items: center; justify-content: center;
 }
-.icon-btn:hover { opacity: 1; border-color: var(--accent); }
-.icon-btn.active { border-color: var(--accent); color: var(--accent); }
-.icon-btn.recording { background: #ea4335; border-color: #ea4335; color: #fff; animation: pulse 1.2s infinite; }
-.speak-btn { right: 112px; }
+.mic-btn {
+  right: 54px; background: none; color: var(--text-muted);
+}
+.mic-btn:hover { background: var(--code-bg); color: var(--text); }
+.mic-btn.recording { background: #ea4335; color: #fff; animation: pulse 1.2s infinite; }
+.send-btn {
+  right: 8px; background: var(--accent); color: #fff;
+}
+.send-btn:hover { opacity: 0.9; }
+.send-btn:disabled { background: var(--code-bg); color: var(--text-muted); cursor: not-allowed; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 .stop-btn { background: #ea4335; }
-.stop-btn:hover { background: #c5221f; }
+.stop-btn:hover { background: #c5221f; opacity: 1; }
 .mention-menu {
   position: absolute; bottom: calc(100% + 6px); left: 0; right: 0;
   max-height: 280px; overflow-y: auto; background: var(--bg);

@@ -1,7 +1,7 @@
 import { ref, reactive, readonly } from 'vue'
-import type { ChatMessage, ModelInfo, UIConfig } from '../types/chat'
+import type { ChatMessage, ModelInfo, UIConfig, PendingConfirm, ConfirmDecision } from '../types/chat'
 import { SUBAGENT_TOOLS } from '../types/chat'
-import { fetchUIConfig, deleteSession, deleteMemory, interruptChat } from '../api/client'
+import { fetchUIConfig, deleteSession, deleteMemory, interruptChat, streamSse } from '../api/client'
 import { useSpeech } from './useSpeech'
 
 export function useChat() {
@@ -14,8 +14,12 @@ export function useChat() {
   const sessionId = ref('default')
   const toolCallCount = ref(0)
   const streamingStarted = ref(false) // first token arrived?
+  // 待确认的工具调用（Spring AI 2.1 requiresConfirmation 暂停下发）
+  const pendingConfirms = ref<PendingConfirm[]>([])
 
   let abortController: AbortController | null = null
+  // 当前正在接收流式的 agent 消息（暂停后恢复时继续沿用同一条气泡）
+  let activeMsg: ChatMessage | null = null
 
   async function loadConfig() {
     try {
@@ -26,6 +30,39 @@ export function useChat() {
       speech.setAvailable(config.speech?.enabled ?? false)
     } catch (e) {
       console.warn('Failed to load UI config:', e)
+    }
+  }
+
+  /**
+   * 打开一条 SSE 流并把事件喂给 handleStreamEvent。
+   * 发送对话与确认恢复共用此逻辑；resetCount=true 时重置本轮工具计数。
+   */
+  async function runStream(
+    url: string,
+    body: Record<string, unknown>,
+    msg: ChatMessage,
+    resetCount: boolean,
+  ) {
+    activeMsg = msg
+    isStreaming.value = true
+    streamingStarted.value = false
+    if (resetCount) toolCallCount.value = 0
+    abortController = new AbortController()
+
+    try {
+      await streamSse(url, body, (frame) => handleStreamEvent(msg, frame.event, frame.data), abortController.signal)
+    } catch (err: any) {
+      if (err.name === 'AbortError') {
+        // user interrupted, keep partial content
+      } else {
+        if (!msg.content) msg.content = '⚠️ 连接中断，请重试'
+        console.error('Stream error:', err)
+      }
+    } finally {
+      isStreaming.value = false
+      streamingStarted.value = false
+      abortController = null
+      speech.flush()
     }
   }
 
@@ -46,67 +83,47 @@ export function useChat() {
       reasoning: '',
     })
     messages.value.push(agentMsg)
+    pendingConfirms.value = []
 
-    isStreaming.value = true
-    streamingStarted.value = false
-    toolCallCount.value = 0
-    abortController = new AbortController()
-
-    const body: Record<string, string> = {
+    const body: Record<string, unknown> = {
       message: text.trim(),
       sessionId: sessionId.value,
     }
     if (selectedModel.value) body.model = selectedModel.value
 
-    try {
-      const response = await fetch('/api/chat/stream', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: abortController.signal,
-      })
+    await runStream('/api/chat/stream', body, agentMsg, true)
+  }
 
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  /**
+   * 提交工具确认决策并恢复流式对话。
+   * 继续沿用暂停前的 agent 气泡，让恢复后的推理/文本/工具事件追加在同一处。
+   */
+  async function submitConfirms() {
+    if (isStreaming.value || pendingConfirms.value.length === 0) return
+    // 每条待确认都必须给出决策（后端要求覆盖整批），未显式选择按拒绝处理
+    const decisions: ConfirmDecision[] = pendingConfirms.value.map((c) => ({
+      id: c.confirmKey,
+      allowed: c.allowed === true,
+      message: c.allowed === false && c.message?.trim() ? c.message.trim() : undefined,
+    }))
 
-      const reader = response.body!.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
+    const resumeMsg = activeMsg ?? reactive<ChatMessage>({
+      role: 'agent',
+      content: '',
+      toolEvents: [],
+      reasoning: '',
+    })
+    if (!activeMsg) messages.value.push(resumeMsg)
 
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
+    pendingConfirms.value = []
 
-        buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split('\n')
-        buffer = lines.pop()!
-
-        let event = ''
-        let data = ''
-        for (const line of lines) {
-          if (line.startsWith('event:')) {
-            event = line.slice(6).trim()
-          } else if (line.startsWith('data:')) {
-            data = line.slice(5).trim()
-          } else if (line === '' && event) {
-            handleStreamEvent(agentMsg, event, data)
-            event = ''
-            data = ''
-          }
-        }
-      }
-    } catch (err: any) {
-      if (err.name === 'AbortError') {
-        // user interrupted, keep partial content
-      } else {
-        if (!agentMsg.content) agentMsg.content = '⚠️ 连接中断，请重试'
-        console.error('Stream error:', err)
-      }
-    } finally {
-      isStreaming.value = false
-      streamingStarted.value = false
-      abortController = null
-      speech.flush()
+    const body: Record<string, unknown> = {
+      sessionId: sessionId.value,
+      decisions,
     }
+    if (selectedModel.value) body.model = selectedModel.value
+
+    await runStream('/api/chat/confirm/stream', body, resumeMsg, false)
   }
 
   function handleStreamEvent(msg: ChatMessage, event: string, data: string) {
@@ -138,6 +155,19 @@ export function useChat() {
         }]
         toolCallCount.value++
         break
+      case 'tool_confirm': {
+        const confirmKey = parsed.confirmKey
+        if (!confirmKey) break
+        // 按 confirmKey 去重，避免重复帧
+        if (pendingConfirms.value.some((c) => c.confirmKey === confirmKey)) break
+        pendingConfirms.value = [...pendingConfirms.value, {
+          confirmKey,
+          tool: parsed.tool || 'unknown',
+          toolInput: parsed.toolInput,
+          allowed: true,
+        }]
+        break
+      }
       case 'tool_result': {
         const tool = parsed.tool || 'unknown'
         // 子 agent 工具的结果不单独成行，回填到对应的 RUNNING 条目上
@@ -173,6 +203,8 @@ export function useChat() {
   async function clearChat() {
     messages.value = []
     toolCallCount.value = 0
+    pendingConfirms.value = []
+    activeMsg = null
     await deleteSession(sessionId.value)
   }
 
@@ -187,12 +219,14 @@ export function useChat() {
     isStreaming: readonly(isStreaming),
     streamingStarted: readonly(streamingStarted),
     toolCallCount: readonly(toolCallCount),
+    pendingConfirms,
     models,
     selectedModel,
     badge,
     sessionId,
     loadConfig,
     sendMessage,
+    submitConfirms,
     interrupt,
     clearChat,
     clearMemory,

@@ -1,6 +1,7 @@
 package org.hongxi.babi.spring.config;
 
 import org.hongxi.babi.spring.advisor.NotifyingToolCallingManager;
+import org.hongxi.babi.spring.advisor.PendingConfirmationRegistry;
 import org.hongxi.babi.spring.advisor.ToolCallObservationAdvisor;
 import org.hongxi.babi.spring.eventbus.ToolEventBus;
 import org.hongxi.babi.spring.knowledge.JsonVectorStore;
@@ -25,6 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
+import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.model.tool.DefaultToolCallingManager;
@@ -32,6 +34,7 @@ import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.session.DefaultSessionService;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.SessionService;
+import org.springframework.ai.session.advisor.SessionAdvisors;
 import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
 import org.springframework.ai.tool.resolution.ToolCallbackResolver;
 import org.springframework.beans.factory.ObjectProvider;
@@ -42,6 +45,7 @@ import org.springframework.context.annotation.Configuration;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 
@@ -59,8 +63,10 @@ import java.util.List;
  *
  * <p>A custom {@link NotifyingToolCallingManager} wraps the default ToolCallingManager
  * to publish tool-call/result events to the {@link ToolEventBus}, replacing AgentScope's
- * {@code ToolNotificationMiddleware}. {@link SessionMemoryAdvisor} +
- * {@link EventFilter#lastN(int)} replace the context-truncation middleware.
+ * {@code ToolNotificationMiddleware}. {@link SessionAdvisors} (a {@code SessionTurnAdvisor}
+ * + {@link SessionMemoryAdvisor} pair) with {@link EventFilter#lastN(int)} replaces the
+ * context-truncation middleware; the turn advisor also fills unanswered tool calls (e.g. a
+ * confirmation that never came) before each new turn so the model always sees valid history.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties({AgentProperties.class, DashScopeProperties.class,
@@ -90,6 +96,12 @@ public class AgentConfiguration {
     public ToolEventBus toolEventBus() {
         log.info("ToolEventBus initialized");
         return new ToolEventBus();
+    }
+
+    @Bean
+    public PendingConfirmationRegistry pendingConfirmationRegistry() {
+        log.info("PendingConfirmationRegistry initialized (requiresConfirmation pause/resume)");
+        return new PendingConfirmationRegistry();
     }
 
     @Bean
@@ -128,6 +140,7 @@ public class AgentConfiguration {
     public ToolCallingManager toolCallingManager(
             ToolCallbackResolver toolCallbackResolver,
             ToolEventBus toolEventBus,
+            PendingConfirmationRegistry pendingConfirmationRegistry,
             ToolCallLimitsProperties limits) {
         DefaultToolCallingManager.Builder builder = ToolCallingManager.builder()
                 .toolCallbackResolver(toolCallbackResolver)
@@ -144,7 +157,7 @@ public class AgentConfiguration {
         }
         log.info("ToolCallingManager initialized: maxCallsPerTool={}, maxTotalToolCalls={}, onLimitExceeded={}",
                 limits.maxCallsPerTool(), limits.maxTotalToolCalls(), limits.onLimitExceeded());
-        return new NotifyingToolCallingManager(builder.build(), toolEventBus);
+        return new NotifyingToolCallingManager(builder.build(), toolEventBus, pendingConfirmationRegistry);
     }
 
     @Bean
@@ -217,16 +230,20 @@ public class AgentConfiguration {
         String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
         sysPrompt += "\n\nCurrent date and time: " + now;
 
+        // SessionAdvisors builds the SessionTurnAdvisor (outside the loop: fills any
+        // unanswered tool call before a new turn, so an abandoned confirmation can't
+        // poison the next request) together with the SessionMemoryAdvisor (the history).
+        List<Advisor> advisors = new ArrayList<>(SessionAdvisors.builder(sessionService)
+                .memory(m -> m.eventFilter(EventFilter.lastN(HISTORY_WINDOW)))
+                .build());
+        advisors.add(ToolCallingAdvisor.builder()
+                .toolCallingManager(toolCallingManager)
+                .build());
+        advisors.add(new ToolCallObservationAdvisor());
+
         return ChatClient.builder(chatModel)
                 .defaultSystem(sysPrompt)
-                .defaultAdvisors(
-                        SessionMemoryAdvisor.builder(sessionService)
-                                .eventFilter(EventFilter.lastN(HISTORY_WINDOW))
-                                .build(),
-                        ToolCallingAdvisor.builder()
-                                .toolCallingManager(toolCallingManager)
-                                .build(),
-                        new ToolCallObservationAdvisor())
+                .defaultAdvisors(advisors)
                 .defaultTools(tools.toArray())
                 .build();
     }

@@ -17,7 +17,8 @@ import java.util.regex.Pattern;
 public class FileEditTool {
 
     @Tool(name = "edit_file", description = "Edit a file by replacing an exact text match. The old_text must match "
-            + "the file content exactly (including whitespace). Only the first occurrence is replaced.")
+            + "the file content exactly (including whitespace). Only the first occurrence is replaced.",
+            requiresConfirmation = true)
     public String editFile(
             @ToolParam(description = "Path to the file to edit") String filePath,
             @ToolParam(description = "The exact text to find in the file (must match precisely)") String oldText,

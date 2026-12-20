@@ -10,7 +10,10 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.model.tool.ToolCallConfirmationRequiredException;
 import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.model.tool.ToolCallDecision;
+import org.springframework.ai.model.tool.ToolCallDecisions;
 import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.hongxi.babi.spring.eventbus.ToolEventBus;
@@ -19,9 +22,12 @@ import org.hongxi.babi.spring.service.BabiService;
 import org.springframework.ai.model.tool.internal.ToolCallReactiveContextHolder;
 import reactor.util.context.ContextView;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * A {@link ToolCallingManager} decorator that publishes tool-call events
@@ -42,10 +48,13 @@ public class NotifyingToolCallingManager implements ToolCallingManager {
 
     private final ToolCallingManager delegate;
     private final ToolEventBus eventBus;
+    private final PendingConfirmationRegistry confirmationRegistry;
 
-    public NotifyingToolCallingManager(ToolCallingManager delegate, ToolEventBus eventBus) {
+    public NotifyingToolCallingManager(ToolCallingManager delegate, ToolEventBus eventBus,
+            PendingConfirmationRegistry confirmationRegistry) {
         this.delegate = delegate;
         this.eventBus = eventBus;
+        this.confirmationRegistry = confirmationRegistry;
     }
 
     @Override
@@ -60,10 +69,95 @@ public class NotifyingToolCallingManager implements ToolCallingManager {
             ToolExecutionResult result = delegate.executeToolCalls(prompt, chatResponse);
             publishToolResultEvents(chatResponse, ToolEventBus.ToolState.SUCCESS);
             return result;
+        } catch (ToolCallConfirmationRequiredException e) {
+            // Spring AI 2.1 requiresConfirmation paused the batch: none of the calls ran.
+            // Stash the prompt (carries tool callbacks) + reply so the resume endpoint can
+            // re-run with the user's decisions, and notify the frontend per pending call.
+            registerConfirmation(prompt, chatResponse, e);
+            throw e;
         } catch (Exception e) {
             publishToolResultEvents(chatResponse, resolveToolState(e));
             throw e;
         }
+    }
+
+    /**
+     * Resume path: delegate a confirmation-decided batch to the wrapped manager. The
+     * interface default throws {@code UnsupportedOperationException}, so this override is
+     * required for the resume endpoint to actually run the allowed tools.
+     */
+    @Override
+    public @NonNull ToolExecutionResult executeToolCalls(@NonNull Prompt prompt, @NonNull ChatResponse chatResponse,
+            @NonNull ToolCallDecisions decisions) {
+        ToolExecutionResult result = delegate.executeToolCalls(prompt, chatResponse, decisions);
+        publishResumedResults(chatResponse, decisions);
+        return result;
+    }
+
+    /**
+     * After a resumed batch runs, publish a SUCCESS {@code TOOL_RESULT} for each allowed
+     * call so the frontend bubble (which already showed the TOOL_CALL before the pause)
+     * resolves to a completed state. Denied calls ran nothing and are left unreported.
+     */
+    private void publishResumedResults(ChatResponse chatResponse, ToolCallDecisions decisions) {
+        String sessionId = resolveSessionId();
+        if (sessionId == null || chatResponse == null) {
+            return;
+        }
+        for (Generation generation : chatResponse.getResults()) {
+            AssistantMessage assistantMessage = generation.getOutput();
+            List<AssistantMessage.ToolCall> toolCalls = assistantMessage.getToolCalls();
+            List<String> keys = ToolCallDecisions.toolCallKeys(assistantMessage);
+            for (int i = 0; i < toolCalls.size() && i < keys.size(); i++) {
+                ToolCallDecision decision = decisions.decisionOn(keys.get(i));
+                if (decision == null || !decision.allowed()) {
+                    continue;
+                }
+                try {
+                    eventBus.publish(ToolEventBus.ToolEvent.toolResult(
+                            sessionId, toolCalls.get(i).name(), ToolEventBus.ToolState.SUCCESS));
+                } catch (Exception e) {
+                    log.debug("Failed to publish resumed tool result for {}: {}",
+                            toolCalls.get(i).name(), e.getMessage());
+                }
+            }
+        }
+    }
+
+    /**
+     * Record a paused batch in the {@link PendingConfirmationRegistry} and publish a
+     * {@code TOOL_CONFIRM} event for each call that waits for a decision.
+     */
+    private void registerConfirmation(Prompt prompt, ChatResponse chatResponse,
+            ToolCallConfirmationRequiredException e) {
+        String sessionId = resolveSessionId();
+        if (sessionId == null || chatResponse == null) {
+            return;
+        }
+        Set<String> awaiting = new HashSet<>(e.getToolCallIds());
+        List<PendingConfirmationRegistry.PendingToolCall> calls = new ArrayList<>();
+        for (Generation generation : chatResponse.getResults()) {
+            AssistantMessage assistantMessage = generation.getOutput();
+            List<AssistantMessage.ToolCall> toolCalls = assistantMessage.getToolCalls();
+            List<String> keys = ToolCallDecisions.toolCallKeys(assistantMessage);
+            for (int i = 0; i < toolCalls.size() && i < keys.size(); i++) {
+                String key = keys.get(i);
+                if (!awaiting.contains(key)) {
+                    continue;
+                }
+                AssistantMessage.ToolCall tc = toolCalls.get(i);
+                calls.add(new PendingConfirmationRegistry.PendingToolCall(key, tc.name(), tc.arguments()));
+                try {
+                    eventBus.publish(ToolEventBus.ToolEvent.toolConfirm(
+                            sessionId, tc.name(), parseArguments(tc.arguments()), key));
+                } catch (Exception ex) {
+                    log.debug("Failed to publish TOOL_CONFIRM event for {}: {}", tc.name(), ex.getMessage());
+                }
+            }
+        }
+        confirmationRegistry.put(sessionId, new PendingConfirmationRegistry.PendingConfirmation(
+                prompt, chatResponse, e.getToolCallIds(), calls));
+        log.info("Paused session {} awaiting confirmation for tool calls: {}", sessionId, e.getToolCallIds());
     }
 
     /**

@@ -39,7 +39,8 @@ public class ShellCommandTool {
     @Tool(
             name = "shell_command",
             description = "Execute a shell command on the local system and return its output. "
-                    + "Use for build, test, git, and diagnostic commands.")
+                    + "Use for build, test, git, and diagnostic commands.",
+            requiresConfirmation = true)
     public String shellCommand(
             @ToolParam(description = "The shell command to execute") String command) {
         try {

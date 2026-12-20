@@ -109,5 +109,24 @@ public class ToolEventBus {
                 ToolState state) {
             return new ToolEvent(sessionId, "TOOL_RESULT", toolName, null, state);
         }
+
+        /**
+         * 创建工具调用待确认事件（Spring AI 2.1 requiresConfirmation 暂停）
+         *
+         * @param sessionId 会话 ID
+         * @param toolName  待确认的工具名
+         * @param input     工具输入参数
+         * @param key       该工具调用的决策 key（{@code ToolCallDecisions.toolCallKeys}），
+         *                  恢复时需原样回传
+         */
+        public static ToolEvent toolConfirm(
+                String sessionId,
+                String toolName,
+                Map<String, Object> input,
+                String key) {
+            Map<String, Object> data = new java.util.LinkedHashMap<>(input != null ? input : Map.of());
+            data.put("confirmKey", key);
+            return new ToolEvent(sessionId, "TOOL_CONFIRM", toolName, data);
+        }
     }
 }

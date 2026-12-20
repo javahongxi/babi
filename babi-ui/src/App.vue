@@ -13,6 +13,7 @@ import InputArea from './components/InputArea.vue'
 import Sidebar from './components/Sidebar.vue'
 import FilePreview from './components/FilePreview.vue'
 import Lightbox from './components/Lightbox.vue'
+import ConfirmDialog from './components/ConfirmDialog.vue'
 
 const chat = useChat()
 const speech = useSpeech()
@@ -55,8 +56,11 @@ onUnmounted(() => conn.stop())
       :models="chat.models.value"
       :selected-model="chat.selectedModel.value"
       :theme="theme"
+      :speech-available="speech.available.value"
+      :auto-speak="speech.autoSpeak.value"
       @update:selected-model="(m) => (chat.selectedModel.value = m)"
       @toggle-theme="toggleTheme"
+      @toggle-speak="speech.toggleAutoSpeak"
     />
     <SessionBar
       v-model:session-id="chat.sessionId.value"
@@ -83,12 +87,10 @@ onUnmounted(() => conn.stop())
           :speech-available="speech.available.value"
           :recording="speech.recording.value"
           :transcribing="speech.transcribing.value"
-          :auto-speak="speech.autoSpeak.value"
           :speech-error="speech.error.value"
           @send="chat.sendMessage"
           @interrupt="chat.interrupt"
           @voice="toggleRecording"
-          @toggle-speak="speech.toggleAutoSpeak"
         />
       </div>
       <FilePreview
@@ -109,6 +111,11 @@ onUnmounted(() => conn.stop())
     >☰</button>
 
     <Lightbox />
+
+    <ConfirmDialog
+      :confirms="chat.pendingConfirms.value"
+      @submit="chat.submitConfirms"
+    />
   </div>
 </template>
 

@@ -15,6 +15,30 @@ export interface ToolEvent {
   task?: string
 }
 
+/**
+ * 一条待确认的工具调用（Spring AI 2.1 requiresConfirmation 暂停下发）。
+ * 用户逐条决策后连同 confirmKey 回打 /api/chat/confirm/stream 恢复。
+ */
+export interface PendingConfirm {
+  /** 决策 key，恢复时作为 decision.id 原样回传 */
+  confirmKey: string
+  /** 工具名，如 edit_file / shell_command */
+  tool: string
+  /** 工具入参（后端序列化为 JSON 字符串） */
+  toolInput?: string
+  /** 用户是否已选择（undefined = 未决） */
+  allowed?: boolean
+  /** 拒绝时给模型的说明（可选） */
+  message?: string
+}
+
+/** 回传后端的一条决策 */
+export interface ConfirmDecision {
+  id: string
+  allowed: boolean
+  message?: string
+}
+
 /** 后端 ToolNotificationMiddleware 路由为子 agent 事件的框架工具集，与 Java 侧 SUBAGENT_TOOLS 保持一致 */
 export const SUBAGENT_TOOLS = new Set([
   'agent_spawn', 'agent_generate',
@@ -26,6 +50,7 @@ export type StreamEvent =
   | { event: 'reasoning'; data: { data: string } }
   | { event: 'tool_call'; data: { tool: string } }
   | { event: 'tool_result'; data: { tool: string; state: string } }
+  | { event: 'tool_confirm'; data: { tool: string; confirmKey: string; toolInput?: string } }
   | { event: 'subagent'; data: { tool: string; agent: string; task?: string } }
   | { event: 'done'; data: string }
 
