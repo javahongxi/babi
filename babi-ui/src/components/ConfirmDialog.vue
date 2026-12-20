@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { PendingConfirm } from '../types/chat'
+import { useConfirmPrefs } from '../composables/useConfirmPrefs'
 
 const props = defineProps<{
   confirms: PendingConfirm[]
@@ -9,6 +10,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   submit: []
 }>()
+
+const confirmPrefs = useConfirmPrefs()
 
 const title = computed(() =>
   props.confirms.length > 1
@@ -79,6 +82,14 @@ const allAllowed = computed(() => props.confirms.every((c) => c.allowed === true
 
       <div class="confirm-foot">
         <div class="quick">
+          <label class="auto-check">
+            <input
+              type="checkbox"
+              :checked="confirmPrefs.autoConfirm.value"
+              @change="confirmPrefs.setAutoConfirm(($event.target as HTMLInputElement).checked)"
+            />
+            <span>以后自动允许，不再提示</span>
+          </label>
           <button class="link-btn" @click="decideAll(true)">全部允许</button>
           <button class="link-btn" @click="decideAll(false)">全部拒绝</button>
         </div>
@@ -140,7 +151,12 @@ const allAllowed = computed(() => props.confirms.every((c) => c.allowed === true
   display: flex; align-items: center; justify-content: space-between;
   padding: 14px 20px 18px; border-top: 1px solid var(--border); margin-top: 12px;
 }
-.quick { display: flex; gap: 14px; }
+.quick { display: flex; gap: 14px; align-items: center; }
+.auto-check {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 13px; color: var(--text-muted); cursor: pointer; user-select: none;
+}
+.auto-check input { cursor: pointer; }
 .link-btn {
   background: none; border: none; color: var(--text-muted); cursor: pointer;
   font-size: 13px; padding: 0; text-decoration: underline;

@@ -5,6 +5,7 @@ import { useSpeech } from './composables/useSpeech'
 import { useWorkspace } from './composables/useWorkspace'
 import { useTheme } from './composables/useTheme'
 import { useConnection } from './composables/useConnection'
+import { useConfirmPrefs } from './composables/useConfirmPrefs'
 
 import AppHeader from './components/AppHeader.vue'
 import SessionBar from './components/SessionBar.vue'
@@ -19,6 +20,7 @@ const chat = useChat()
 const speech = useSpeech()
 const workspace = useWorkspace()
 const conn = useConnection()
+const confirmPrefs = useConfirmPrefs()
 const { theme, init: initTheme, toggle: toggleTheme } = useTheme()
 
 async function toggleRecording() {
@@ -58,9 +60,11 @@ onUnmounted(() => conn.stop())
       :theme="theme"
       :speech-available="speech.available.value"
       :auto-speak="speech.autoSpeak.value"
+      :auto-confirm="confirmPrefs.autoConfirm.value"
       @update:selected-model="(m) => (chat.selectedModel.value = m)"
       @toggle-theme="toggleTheme"
       @toggle-speak="speech.toggleAutoSpeak"
+      @toggle-confirm="confirmPrefs.toggleAutoConfirm"
     />
     <SessionBar
       v-model:session-id="chat.sessionId.value"
@@ -113,6 +117,7 @@ onUnmounted(() => conn.stop())
     <Lightbox />
 
     <ConfirmDialog
+      v-if="chat.confirmDialogVisible.value"
       :confirms="chat.pendingConfirms.value"
       @submit="chat.submitConfirms"
     />

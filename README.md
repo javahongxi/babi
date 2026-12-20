@@ -12,9 +12,9 @@
 ## 架构要点
 
 - **模型接入** — 自研 `DashScopeChatModel` 直连 DashScope SDK，按模型自动路由文本/多模态端点；流式下工具调用分片累积合并，兼容 Spring AI 的流式聚合
-- **会话持久化** — Spring AI 2.1 Session API（`SessionMemoryAdvisor` + `JsonFileSessionRepository`），会话事件流落盘 `~/.babi/sessions/`，消息/推理/工具调用以有序 MessagePart 保存，跨重启恢复
+- **会话持久化** — Spring AI 2.1 Session API（`SessionAdvisors`：`SessionTurnAdvisor` + `SessionMemoryAdvisor`），会话事件流落盘 `~/.babi/sessions/`，消息/推理/工具调用以有序 MessagePart 保存，跨重启恢复；`SessionTurnAdvisor` 在新回合前自动为悬空工具调用补占位结果，保证历史合法
 - **思考过程展示** — 模型 reasoning 以 `ReasoningPart` 随流发出，前端折叠区块可视化
-- **工具通知** — `NotifyingToolCallingManager` 包装默认实现，工具调用与结果经 `ToolEventBus` 按会话推送 SSE（`tool_call` / `tool_result` 事件）
+- **工具通知** — `NotifyingToolCallingManager` 包装默认实现，工具调用与结果经 `ToolEventBus` 按会话推送 SSE（`tool_call` / `tool_result` / `tool_confirm` 事件）
 - **工具调用限额** — 单工具/总调用次数上限与超限策略可配置（`babi.agent.tool-limits.*`）
 
 ## 特性
@@ -33,8 +33,10 @@
 - **Skills 扩展** — Markdown 定义的可复用工作流指令，支持全局、Babi 专属、项目级三级加载
 - **事件实时推送** — 总线按会话隔离接管工具调用链，调用的工具名和成败状态实时推送前端
 - **会话中断** — 用户可随时终止 LLM 生成，真正停止 token 输出以节省资源消耗
+- **人工确认** — 高危工具（文件编辑、Shell）运行前暂停弹窗确认，可允许/拒绝并附理由回传模型，支持全局自动允许开关
 - **图片生成** — 优先使用 Skills 扩展，找不到技能时使用内置的 generate_image 工具
 - **模型选择** — 前端下拉框动态切换模型，支持 Qwen、DeepSeek、GLM 等系列模型
+- **语音交互** — 语音输入转文字直接发送，回复可自动朗读（DashScope ASR + CosyVoice TTS）
 
 ## 环境准备
 
@@ -94,7 +96,6 @@ Skills 是 Markdown 格式的可复用工作流指令，从以下目录自动加
 ## 路线图
 
 - **Subagent 协作** — 声明式子 agent 角色派发（AgentScope 内置能力，Spring AI 侧待按 2.1 范式重建，事件协议 `subagent` 通道已预留）
-- **人工审批** — 高危工具执行前确认（基于 `@Tool(requiresConfirmation)`）
 - **MCP 工具** — 接入 Spring AI 无状态 MCP（Streamable HTTP）客户端
 
 &copy; [hongxi.org](http://hongxi.org)

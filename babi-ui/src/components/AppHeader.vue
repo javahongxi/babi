@@ -9,12 +9,14 @@ defineProps<{
   theme: 'light' | 'dark'
   speechAvailable?: boolean
   autoSpeak?: boolean
+  autoConfirm?: boolean
 }>()
 
 defineEmits<{
   'update:selectedModel': [model: string]
   'toggle-theme': []
   'toggle-speak': []
+  'toggle-confirm': []
 }>()
 </script>
 
@@ -52,6 +54,18 @@ defineEmits<{
           <line x1="17" y1="9" x2="23" y2="15"/>
         </svg>
       </button>
+      <!-- 自动允许开关：全局开启后敏感工具不再弹窗，仅在开启时提供反向关闭入口 -->
+      <button
+        v-if="autoConfirm"
+        class="confirm-toggle on"
+        title="工具确认已全局自动允许，点击关闭"
+        @click="$emit('toggle-confirm')"
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path d="M9 12l2 2 4-4"/>
+        </svg>
+      </button>
       <button class="theme-toggle" @click="$emit('toggle-theme')">
         {{ theme === 'dark' ? '☀️' : '🌙' }}
       </button>
@@ -69,6 +83,9 @@ defineEmits<{
 .speak-toggle { background: none; border: none; padding: 4px; cursor: pointer; color: #fff; opacity: 0.7; display: flex; align-items: center; }
 .speak-toggle:hover { opacity: 1; }
 .speak-toggle.on { opacity: 1; color: #00d2ff; }
+.confirm-toggle { background: none; border: none; padding: 4px; cursor: pointer; color: #fff; opacity: 0.7; display: flex; align-items: center; }
+.confirm-toggle:hover { opacity: 1; }
+.confirm-toggle.on { opacity: 1; color: #34a853; }
 .theme-toggle { background: none; border: 1px solid rgba(255,255,255,0.3); border-radius: 6px; padding: 4px 10px; font-size: 16px; cursor: pointer; color: #fff; }
 .theme-toggle:hover { background: rgba(255,255,255,0.15); }
 </style>

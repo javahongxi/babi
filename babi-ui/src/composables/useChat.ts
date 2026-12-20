@@ -3,9 +3,11 @@ import type { ChatMessage, ModelInfo, UIConfig, PendingConfirm, ConfirmDecision 
 import { SUBAGENT_TOOLS } from '../types/chat'
 import { fetchUIConfig, deleteSession, deleteMemory, interruptChat, streamSse } from '../api/client'
 import { useSpeech } from './useSpeech'
+import { useConfirmPrefs } from './useConfirmPrefs'
 
 export function useChat() {
   const speech = useSpeech()
+  const confirmPrefs = useConfirmPrefs()
   const messages = ref<ChatMessage[]>([])
   const isStreaming = ref(false)
   const models = ref<ModelInfo[]>([])
@@ -16,6 +18,8 @@ export function useChat() {
   const streamingStarted = ref(false) // first token arrived?
   // 待确认的工具调用（Spring AI 2.1 requiresConfirmation 暂停下发）
   const pendingConfirms = ref<PendingConfirm[]>([])
+  // 弹窗显隐：仅在 tool_confirm 到达时按当时开关确定，勾选"以后自动允许"不会关掉当前这次
+  const dialogVisible = ref(false)
 
   let abortController: AbortController | null = null
   // 当前正在接收流式的 agent 消息（暂停后恢复时继续沿用同一条气泡）
@@ -84,6 +88,7 @@ export function useChat() {
     })
     messages.value.push(agentMsg)
     pendingConfirms.value = []
+    dialogVisible.value = false
 
     const body: Record<string, unknown> = {
       message: text.trim(),
@@ -92,6 +97,7 @@ export function useChat() {
     if (selectedModel.value) body.model = selectedModel.value
 
     await runStream('/api/chat/stream', body, agentMsg, true)
+    await maybeAutoResume()
   }
 
   /**
@@ -116,6 +122,7 @@ export function useChat() {
     if (!activeMsg) messages.value.push(resumeMsg)
 
     pendingConfirms.value = []
+    dialogVisible.value = false
 
     const body: Record<string, unknown> = {
       sessionId: sessionId.value,
@@ -124,6 +131,18 @@ export function useChat() {
     if (selectedModel.value) body.model = selectedModel.value
 
     await runStream('/api/chat/confirm/stream', body, resumeMsg, false)
+    await maybeAutoResume()
+  }
+
+  /**
+   * 全局"自动允许"开启时：本轮流结束后若仍有待确认项，全部按"允许"链式恢复，
+   * 不再弹窗。submitConfirms 结束后会再次调用本函数，因而连续暂停也能自动跑完。
+   */
+  async function maybeAutoResume() {
+    if (!confirmPrefs.autoConfirm.value) return
+    if (isStreaming.value) return
+    if (pendingConfirms.value.length === 0) return
+    await submitConfirms()
   }
 
   function handleStreamEvent(msg: ChatMessage, event: string, data: string) {
@@ -166,6 +185,8 @@ export function useChat() {
           toolInput: parsed.toolInput,
           allowed: true,
         }]
+        // 全局自动允许已开启则不弹窗，交给流结束后的 maybeAutoResume 链式恢复；否则弹窗等待决策
+        dialogVisible.value = !confirmPrefs.autoConfirm.value
         break
       }
       case 'tool_result': {
@@ -204,6 +225,7 @@ export function useChat() {
     messages.value = []
     toolCallCount.value = 0
     pendingConfirms.value = []
+    dialogVisible.value = false
     activeMsg = null
     await deleteSession(sessionId.value)
   }
@@ -220,6 +242,7 @@ export function useChat() {
     streamingStarted: readonly(streamingStarted),
     toolCallCount: readonly(toolCallCount),
     pendingConfirms,
+    confirmDialogVisible: readonly(dialogVisible),
     models,
     selectedModel,
     badge,
