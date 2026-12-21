@@ -12,7 +12,7 @@ export function useChat() {
   const isStreaming = ref(false)
   const models = ref<ModelInfo[]>([])
   const selectedModel = ref<string>('')
-  const badge = ref('Babi Agent')
+  const badge = ref('') // 由后端 /api/ui/config 下发；为空时前端不渲染
   const sessionId = ref('default')
   const toolCallCount = ref(0)
   const streamingStarted = ref(false) // first token arrived?

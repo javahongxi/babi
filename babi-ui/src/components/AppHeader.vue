@@ -3,7 +3,7 @@ import type { ModelInfo } from '../types/chat'
 import ModelDropdown from './ModelDropdown.vue'
 
 defineProps<{
-  badge: string
+  badge?: string
   models: ModelInfo[]
   selectedModel: string
   theme: 'light' | 'dark'
@@ -24,7 +24,7 @@ defineEmits<{
   <header class="app-header">
     <div class="header-inner">
       <h1>Babi Agent</h1>
-      <span class="badge">{{ badge }}</span>
+      <span v-if="badge" class="badge">{{ badge }}</span>
       <ModelDropdown
         :models="models"
         :model-value="selectedModel"
@@ -66,8 +66,22 @@ defineEmits<{
           <path d="M9 12l2 2 4-4"/>
         </svg>
       </button>
-      <button class="theme-toggle" @click="$emit('toggle-theme')">
-        {{ theme === 'dark' ? '☀️' : '🌙' }}
+      <button class="theme-toggle" :title="theme === 'dark' ? '切换为白天模式' : '切换为黑夜模式'" @click="$emit('toggle-theme')">
+        <!-- 与语音图标同风格的线条图标：黑夜显示太阳，白天显示月亮 -->
+        <svg v-if="theme === 'dark'" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="5"/>
+          <line x1="12" y1="1" x2="12" y2="3"/>
+          <line x1="12" y1="21" x2="12" y2="23"/>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+          <line x1="1" y1="12" x2="3" y2="12"/>
+          <line x1="21" y1="12" x2="23" y2="12"/>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+        </svg>
+        <svg v-else viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
       </button>
     </div>
   </header>
@@ -86,6 +100,6 @@ defineEmits<{
 .confirm-toggle { background: none; border: none; padding: 4px; cursor: pointer; color: #fff; opacity: 0.7; display: flex; align-items: center; }
 .confirm-toggle:hover { opacity: 1; }
 .confirm-toggle.on { opacity: 1; color: #34a853; }
-.theme-toggle { background: none; border: 1px solid rgba(255,255,255,0.3); border-radius: 6px; padding: 4px 10px; font-size: 16px; cursor: pointer; color: #fff; }
-.theme-toggle:hover { background: rgba(255,255,255,0.15); }
+.theme-toggle { background: none; border: none; padding: 4px; cursor: pointer; color: #fff; opacity: 0.7; display: flex; align-items: center; }
+.theme-toggle:hover { opacity: 1; }
 </style>

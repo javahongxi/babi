@@ -29,7 +29,6 @@ public class UIConfigController {
     @GetMapping("/config")
     public Mono<Map<String, Object>> config() {
         Map<String, Object> config = new LinkedHashMap<>();
-        config.put("badge", "Spring AI");
         config.put("models", ModelCatalog.list());
         config.put("defaultModel", properties.chat().model());
         config.put("speech", Map.of("enabled", speechService.isEnabled()));

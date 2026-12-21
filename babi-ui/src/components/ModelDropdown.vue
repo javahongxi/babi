@@ -38,7 +38,9 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick, true))
   <div ref="rootRef" class="model-dropdown" :class="{ open }">
     <button class="model-dropdown-trigger" type="button" @click.stop="toggle">
       <span>{{ triggerLabel }}</span>
-      <span class="chevron">▼</span>
+      <svg class="chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="6 9 12 15 18 9"/>
+      </svg>
     </button>
     <div class="model-dropdown-menu">
       <div
@@ -58,12 +60,12 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick, true))
 <style scoped>
 .model-dropdown { position: relative; display: inline-flex; }
 .model-dropdown-trigger {
-  background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.25);
-  border-radius: 8px; padding: 5px 12px; color: #fff; cursor: pointer; font-size: 13px;
-  display: flex; align-items: center; gap: 6px; transition: background 0.2s; white-space: nowrap;
+  background: none; border: none;
+  padding: 4px 8px; color: inherit; cursor: pointer; font-size: 14px;
+  display: flex; align-items: center; gap: 6px; opacity: 0.75; transition: opacity 0.2s; white-space: nowrap;
 }
-.model-dropdown-trigger:hover { background: rgba(255,255,255,0.2); }
-.model-dropdown-trigger .chevron { font-size: 10px; opacity: 0.6; transition: transform 0.2s; }
+.model-dropdown-trigger:hover, .model-dropdown.open .model-dropdown-trigger { opacity: 1; }
+.model-dropdown-trigger .chevron { transition: transform 0.2s; }
 .model-dropdown.open .chevron { transform: rotate(180deg); }
 .model-dropdown-menu {
   display: none; position: absolute; top: calc(100% + 6px); left: 0;
