@@ -1,6 +1,7 @@
 package org.hongxi.babi.spring.controller;
 
 import org.hongxi.babi.spring.eventbus.ToolEventBus;
+import org.hongxi.babi.spring.memory.MemoryStore;
 import org.hongxi.babi.spring.service.BabiService;
 import org.hongxi.babi.spring.util.AgentUtils;
 import org.slf4j.Logger;
@@ -26,9 +27,6 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,7 +50,8 @@ import java.util.function.Supplier;
  *   <li>{@code GET /api/chat/send} — synchronous reply</li>
  *   <li>{@code POST /api/chat/interrupt} — stop an in-flight generation</li>
  *   <li>{@code DELETE /api/chat/session} — delete a session</li>
- *   <li>{@code DELETE /api/chat/memory} — clear session memory file</li>
+ *   <li>{@code GET /api/chat/memory} — read the workspace's long-term memory</li>
+ *   <li>{@code DELETE /api/chat/memory} — clear the workspace's long-term memory</li>
  * </ul>
  */
 @RestController
@@ -64,15 +63,15 @@ public class BabiAgentController {
 
     private final BabiService babiService;
     private final ToolEventBus toolEventBus;
-    private final Path workspacePath;
+    private final MemoryStore memoryStore;
 
     /** Tracks in-flight requests per session to prevent duplicate message processing. */
     private final Set<String> activeSessions = ConcurrentHashMap.newKeySet();
 
-    public BabiAgentController(BabiService babiService, ToolEventBus toolEventBus, Path workspacePath) {
+    public BabiAgentController(BabiService babiService, ToolEventBus toolEventBus, MemoryStore memoryStore) {
         this.babiService = babiService;
         this.toolEventBus = toolEventBus;
-        this.workspacePath = workspacePath;
+        this.memoryStore = memoryStore;
     }
 
     /**
@@ -326,24 +325,38 @@ public class BabiAgentController {
     }
 
     /**
-     * Clear session memory (delete MEMORY.md file).
+     * Read the workspace's long-term memory: the curated MEMORY.md the agent is injected
+     * with, plus the daily journals it searches. One store for every session, so the user
+     * can audit exactly what the agent remembers about them.
+     */
+    @GetMapping("/memory")
+    public Mono<Map<String, Object>> getMemory() {
+        return Mono.fromCallable(() -> {
+            String content = memoryStore.readMemory();
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("path", memoryStore.memoryPath().toString());
+            body.put("exists", !content.isBlank());
+            body.put("content", content);
+            body.put("journals", memoryStore.listJournals());
+            return body;
+        }).subscribeOn(Schedulers.boundedElastic());
+    }
+
+    /**
+     * Clear long-term memory (MEMORY.md and every daily journal). It is shared across
+     * sessions, so this affects them all; conversation history is separate — that is
+     * {@code DELETE /api/chat/session}. The legacy {@code sessionId} query parameter is
+     * accepted and ignored.
      */
     @DeleteMapping("/memory")
-    public Mono<Map<String, String>> deleteMemory(
-            @RequestParam(defaultValue = "default") String sessionId) {
-        Path memoryFile = workspacePath.resolve(sessionId).resolve("MEMORY.md");
-        boolean deleted = false;
-        try {
-            deleted = Files.deleteIfExists(memoryFile);
-        } catch (IOException e) {
-            log.warn("Failed to delete memory file: {}", memoryFile, e);
+    public Mono<Map<String, String>> deleteMemory() {
+        int removed = memoryStore.clear();
+        if (removed > 0) {
+            log.info("Memory cleared: {} file(s)", removed);
+            return Mono.just(Map.of("status", "ok",
+                    "message", "Cleared " + removed + " memory file(s)"));
         }
-        if (deleted) {
-            log.info("Memory cleared for session: {}", sessionId);
-            return Mono.just(Map.of("status", "ok", "message", "Memory cleared for session '" + sessionId + "'"));
-        } else {
-            return Mono.just(Map.of("status", "ok", "message", "No memory file found for session '" + sessionId + "'"));
-        }
+        return Mono.just(Map.of("status", "ok", "message", "No memory to clear"));
     }
 
     /**

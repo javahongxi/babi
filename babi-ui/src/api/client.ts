@@ -82,8 +82,9 @@ export async function deleteSession(sessionId: string): Promise<void> {
   })
 }
 
-export async function deleteMemory(sessionId: string): Promise<string> {
-  const res = await fetch(`/api/chat/memory?sessionId=${encodeURIComponent(sessionId)}`, {
+/** Long-term memory is one workspace-wide store, so no sessionId is sent. */
+export async function deleteMemory(): Promise<string> {
+  const res = await fetch('/api/chat/memory', {
     method: 'DELETE',
   })
   try {

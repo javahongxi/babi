@@ -1,10 +1,12 @@
 package org.hongxi.babi.spring.config;
 
+import org.hongxi.babi.spring.advisor.MemoryContextAdvisor;
 import org.hongxi.babi.spring.advisor.NotifyingToolCallingManager;
 import org.hongxi.babi.spring.advisor.PendingConfirmationRegistry;
 import org.hongxi.babi.spring.advisor.ToolCallObservationAdvisor;
 import org.hongxi.babi.spring.eventbus.ToolEventBus;
 import org.hongxi.babi.spring.knowledge.JsonVectorStore;
+import org.hongxi.babi.spring.memory.MemoryStore;
 import org.hongxi.babi.spring.model.DashScopeChatModel;
 import org.hongxi.babi.spring.prompt.BabiSystemPrompt;
 import org.hongxi.babi.spring.session.JsonFileSessionRepository;
@@ -17,6 +19,7 @@ import org.hongxi.babi.spring.tool.GlobTool;
 import org.hongxi.babi.spring.tool.HttpRequestTool;
 import org.hongxi.babi.spring.tool.ImageGenerationTool;
 import org.hongxi.babi.spring.tool.KnowledgeTool;
+import org.hongxi.babi.spring.tool.MemoryTool;
 import org.hongxi.babi.spring.tool.ShellCommandTool;
 import org.hongxi.babi.spring.tool.SkillTool;
 import org.hongxi.babi.spring.tool.TodoWriteTool;
@@ -57,6 +60,7 @@ import java.util.List;
  *   <li>Resolve and prepare the workspace directory</li>
  *   <li>Create tool instances and register them with the ChatClient</li>
  *   <li>Wire the Session API (JSON-file repository) for persistent conversations</li>
+ *   <li>Wire cross-session long-term memory (file store, memory tools, prompt injection)</li>
  *   <li>Build the {@link ChatClient} singleton with system prompt and advisors</li>
  *   <>Create the {@link ToolEventBus} for frontend tool-call notifications</li>
  * </ul>
@@ -70,7 +74,7 @@ import java.util.List;
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties({AgentProperties.class, DashScopeProperties.class,
-        KnowledgeProperties.class, ToolCallLimitsProperties.class})
+        KnowledgeProperties.class, MemoryProperties.class, ToolCallLimitsProperties.class})
 public class AgentConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(AgentConfiguration.class);
@@ -130,6 +134,18 @@ public class AgentConfiguration {
     }
 
     /**
+     * Cross-session memory store (curated {@code MEMORY.md} + daily journals), kept next
+     * to the session and knowledge directories rather than inside the user's workspace.
+     */
+    @Bean
+    public MemoryStore memoryStore(MemoryProperties memoryProperties) throws Exception {
+        Path dir = Path.of(AgentUtils.resolveWorkspace(memoryProperties.dir()));
+        MemoryStore store = new MemoryStore(dir);
+        log.info("Long-term memory store: {}", store.getRoot());
+        return store;
+    }
+
+    /**
      * Custom {@link ToolCallingManager} that wraps the default implementation
      * to publish tool-call events to the {@link ToolEventBus} around execution.
      * Tool call limits are applied here as well, since registering this bean
@@ -167,9 +183,11 @@ public class AgentConfiguration {
             ToolCallingManager toolCallingManager,
             ObjectProvider<EmbeddingModel> embeddingModelProvider,
             Path workspacePath,
+            MemoryStore memoryStore,
             AgentProperties agentProperties,
             DashScopeProperties properties,
-            KnowledgeProperties knowledgeProperties) {
+            KnowledgeProperties knowledgeProperties,
+            MemoryProperties memoryProperties) {
         SkillTool skillTool = new SkillTool(workspacePath);
 
         List<Object> tools = new LinkedList<>();
@@ -218,12 +236,20 @@ public class AgentConfiguration {
             }
         }
 
+        // Long-term memory: tools the model drives itself, plus MEMORY.md injection. No
+        // flush/consolidation job, so an enabled store costs no extra LLM call.
+        boolean memoryEnabled = memoryProperties.enabled();
+        if (memoryEnabled) {
+            tools.add(new MemoryTool(memoryStore, memoryProperties.searchLimit()));
+        }
+
         String sysPrompt = BabiSystemPrompt.build(
                 workspacePath.toString(),
                 skillTool.getSkills().values(),
                 properties.chat().enableSearch(),
                 agentProperties.enableTaskList(),
-                knowledgeEnabled);
+                knowledgeEnabled,
+                memoryEnabled);
 
         // Spring AI does not inject runtime state like AgentScope does,
         // so append the current date/time to the system prompt explicitly.
@@ -240,6 +266,12 @@ public class AgentConfiguration {
                 .toolCallingManager(toolCallingManager)
                 .build());
         advisors.add(new ToolCallObservationAdvisor());
+        if (memoryEnabled) {
+            // ordered ahead of ToolCallingAdvisor, so memory is injected once per turn
+            advisors.add(new MemoryContextAdvisor(memoryStore, memoryProperties.maxInjectionChars()));
+            log.info("Long-term memory enabled (injection cap {} chars, search limit {})",
+                    memoryProperties.maxInjectionChars(), memoryProperties.searchLimit());
+        }
 
         return ChatClient.builder(chatModel)
                 .defaultSystem(sysPrompt)

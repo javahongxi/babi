@@ -57,6 +57,17 @@ public final class BabiSystemPrompt {
     public static String build(String workspace, Collection<Skill> skills,
                                boolean enableSearch, boolean taskListEnabled,
                                boolean knowledgeEnabled) {
+        return build(workspace, skills, enableSearch, taskListEnabled, knowledgeEnabled, false);
+    }
+
+    /**
+     * Builds the system prompt with every optional section, including long-term memory.
+     *
+     * @param memoryEnabled whether the memory tools are registered (adds recall/save guidance)
+     */
+    public static String build(String workspace, Collection<Skill> skills,
+                               boolean enableSearch, boolean taskListEnabled,
+                               boolean knowledgeEnabled, boolean memoryEnabled) {
         String custom = loadCustomInstructions();
         return String.join("\n\n",
                 identitySection(),
@@ -66,6 +77,7 @@ public final class BabiSystemPrompt {
                 guidelinesSection(enableSearch),
                 taskListEnabled ? taskListSection() : "",
                 knowledgeEnabled ? knowledgeSection() : "",
+                memoryEnabled ? memorySection() : "",
                 custom
         ).strip();
     }
@@ -182,6 +194,24 @@ public final class BabiSystemPrompt {
                 Routing: for questions over previously ingested material, call knowledge_search FIRST.
                 For workspace files NOT in the knowledge base, use glob/read tools instead.
                 When answering from knowledge_search results, cite the source file paths.
+                """;
+    }
+
+    private static String memorySection() {
+        return """
+                ## Long-Term Memory
+                You have memory that persists across sessions, separate from this conversation's history:
+                - memory_save(content[, replace]): record a durable fact, preference, decision or open item
+                - memory_search(query): keyword search over MEMORY.md and the daily journals
+                - memory_get(path): read MEMORY.md, list journals (memory) or read one day
+                MEMORY.md is appended below in LONG-TERM MEMORY — treat it as known context, do not
+                restate it to the user.
+                Routing: asked about earlier work, a past decision, a date, a person, a preference or
+                a to-do that this window does not contain, call memory_search FIRST — never "I don't
+                have that" and never invent. Save proactively when the user tells you something
+                standing about themselves or the project; one self-contained fact per call.
+                Memory files are owned by these tools: do not edit MEMORY.md or memory/*.md with
+                edit_file or shell.
                 """;
     }
 

@@ -41,6 +41,13 @@ babi:
       dimensions: 1024
       top-k: 5
       store-dir: ~/.babi/knowledge
+    # 跨会话长期记忆：全局一份 MEMORY.md（不按 sessionId 隔离），模型自主 memory_save/search/get
+    # + 每轮注入 system prompt，无额外 LLM 调用
+    memory:
+      enabled: true
+      dir: ~/.babi/memory
+      max-injection-chars: 4000
+      search-limit: 10
   dashscope:
     api-key: ${DASHSCOPE_API_KEY:}
     chat:
