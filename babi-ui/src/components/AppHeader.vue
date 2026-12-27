@@ -45,7 +45,7 @@ defineEmits<{
         </svg>
       </button>
       <a class="github-link" href="https://github.com/javahongxi/babi" target="_blank">
-        <svg viewBox="0 0 16 16" width="24" height="24">
+        <svg viewBox="0 0 16 16" width="18" height="18">
           <path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
         </svg>
       </a>
@@ -111,7 +111,8 @@ defineEmits<{
 /* 眼睛与前气泡描边用头部底色：在纯色头部上等价于"挖空" */
 .im-toggle .im-eye { fill: var(--header-bg); }
 .im-toggle .im-front { fill: currentColor; stroke: var(--header-bg); stroke-width: 1.4; }
-.github-link { color: #fff; opacity: 0.8; }
+/* display:flex 去掉内联 svg 的基线对齐（会带一段下行留白），否则图标视觉上偏高 */
+.github-link { color: #fff; opacity: 0.8; padding: 4px; display: flex; align-items: center; }
 .github-link:hover { opacity: 1; }
 .speak-toggle { background: none; border: none; padding: 4px; cursor: pointer; color: #fff; opacity: 0.7; display: flex; align-items: center; }
 .speak-toggle:hover { opacity: 1; }
