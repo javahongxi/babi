@@ -21,7 +21,7 @@ import org.springframework.core.env.Environment;
  * </pre>
  */
 @SpringBootApplication
-public class BabiSpringApplication {
+public class BabiApplication {
     public static void main(String[] args) {
         String apiKey = System.getenv("DASHSCOPE_API_KEY");
         if (apiKey == null || apiKey.isBlank()) {
@@ -34,7 +34,7 @@ public class BabiSpringApplication {
         if (System.getenv("TAVILY_API_KEY") == null) {
             System.setProperty("babi.dashscope.chat.enable-search", "true");
         }
-        SpringApplication.run(BabiSpringApplication.class, args);
+        SpringApplication.run(BabiApplication.class, args);
     }
 
     @Bean
