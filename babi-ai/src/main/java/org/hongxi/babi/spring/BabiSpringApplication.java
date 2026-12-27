@@ -17,7 +17,7 @@ import org.springframework.core.env.Environment;
  * <p><b>Run:</b>
  * <pre>
  *   export DASHSCOPE_API_KEY=your_key
- *   mvn spring-boot:run -pl babi-spring
+ *   mvn spring-boot:run -pl babi-ai
  * </pre>
  */
 @SpringBootApplication

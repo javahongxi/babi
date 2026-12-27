@@ -13,8 +13,8 @@
 
     <!--
       Babi IM 内核（纯 IM，不依赖 AI）：
-        - 禁止依赖 spring-ai / webflux / babi-spring，依赖方向只能是 babi-spring → babi-im
-        - JSON 固定用 Jackson 3（tools.jackson），与 babi-spring 保持一致，避免 Jackson 2/3 并存
+        - 禁止依赖 spring-ai / webflux / babi-ai，依赖方向只能是 babi-ai → babi-im
+        - JSON 固定用 Jackson 3（tools.jackson），与 babi-ai 保持一致，避免 Jackson 2/3 并存
         - netty 版本由 spring-boot-starter-parent 的 BOM 管理，不写版本号
     -->
     <dependencies>

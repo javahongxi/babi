@@ -4,7 +4,7 @@
 
 | 模块            | 技术栈                    | 说明                           |
 |-----------------|---------------------------|--------------------------------|
-| **babi-spring** | Spring AI 2.1.1           | 产品后端主干，Web API          |
+| **babi-ai** | Spring AI 2.1.1           | 产品后端主干，Web API          |
 | **babi-ui**     | Vue 3 + TypeScript + Vite | 产品唯一前端，可定制聊天界面   |
 
 > 基于 AgentScope Java 的上一代实现（含 CLI 模式）已归档至 `archive/agentscope` 分支（tag: `v0.9-agentscope`）；更早的三框架对照实现归档于 `archive/multi-framework` 分支（tag: `v0.9-multi-framework`）。
@@ -45,7 +45,7 @@
 
 | 模块            | 模型          | SDK                          | 环境变量            |
 |-----------------|---------------|------------------------------|---------------------|
-| **babi-spring** | qwen3.8-flash | dashscope-sdk-java（自研适配） | `DASHSCOPE_API_KEY` |
+| **babi-ai** | qwen3.8-flash | dashscope-sdk-java（自研适配） | `DASHSCOPE_API_KEY` |
 
 > 支持配置备用模型（`babi.dashscope.chat.fallback-model`），前端可动态切换。
 > 知识库向量化走 DashScope 的 OpenAI 兼容端点（`text-embedding-v4`），复用同一个 API Key。
@@ -62,7 +62,7 @@ export GITHUB_TOKEN=your_github_token
 
 ```bash
 # 1. 启动后端 http://localhost:8888
-mvn spring-boot:run -pl babi-spring
+mvn spring-boot:run -pl babi-ai
 
 # 2. 启动前端 http://localhost:5173
 cd babi-ui

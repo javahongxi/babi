@@ -12,7 +12,7 @@
 
 Babi 同时推进两条主线：
 
-- **AI 线**：本地优先的对话式 Agent（现有 `babi-spring`）。
+- **AI 线**：本地优先的对话式 Agent（现有 `babi-ai`）。
 - **IM 线**：从传输内核长出来的完整 IM 能力（新增 `babi-im`）。
 
 两条线在 M2 通过 SPI 接合：Agent 作为会话的一个参与方进入 IM 的消息流。**IM 内核不感知 AI 语义**，AI 只是它的一个接入方。
@@ -49,17 +49,17 @@ Babi 同时推进两条主线：
 
 ### 2.1 Maven 结构与依赖方向
 
-现有根 pom：parent = `spring-boot-starter-parent:4.2.0`，groupId `org.hongxi`，当前只有 `babi-spring`。
+现有根 pom：parent = `spring-boot-starter-parent:4.2.0`，groupId `org.hongxi`，当前只有 `babi-ai`。
 
 ```
 babi (pom)
 ├── babi-im      → org.hongxi.babi.im.*      纯 IM 内核
-└── babi-spring  → org.hongxi.babi.spring.*  依赖 babi-im
+└── babi-ai  → org.hongxi.babi.spring.*  依赖 babi-im
 ```
 
-根 pom `<modules>` 增加 `<module>babi-im</module>`（置于 `babi-spring` 之前），`java.version` 沿用 parent，不单独设置。
+根 pom `<modules>` 增加 `<module>babi-im</module>`（置于 `babi-ai` 之前），`java.version` 沿用 parent，不单独设置。
 
-**依赖方向必须单向：`babi-spring → babi-im`，不可反转。**
+**依赖方向必须单向：`babi-ai → babi-im`，不可反转。**
 
 `babi-im` 依赖清单：
 
@@ -68,11 +68,11 @@ babi (pom)
 | `io.netty:netty-transport` | 传输 | 版本由 Boot BOM 管理，不写版本号 |
 | `io.netty:netty-codec-http` | HTTP 升级 + WebSocket | 同上 |
 | `org.springframework.boot:spring-boot-autoconfigure` | `@AutoConfiguration`、`@ConfigurationProperties`、`SmartLifecycle` | 不引 `spring-boot-starter-webflux` |
-| `tools.jackson.core:jackson-databind` | JSON（Jackson 3） | **不要用 `spring-boot-starter-json`**（会拖进 spring-web）；与 `babi-spring` 保持同一 Jackson 3，避免 Jackson 2/3 并存 |
+| `tools.jackson.core:jackson-databind` | JSON（Jackson 3） | **不要用 `spring-boot-starter-json`**（会拖进 spring-web）；与 `babi-ai` 保持同一 Jackson 3，避免 Jackson 2/3 并存 |
 | `io.micrometer:micrometer-core` | 指标 | 可选 |
 | `org.slf4j:slf4j-api` | 日志 | — |
 
-`babi-im` **禁止**依赖：spring-ai、webflux、babi-spring。
+`babi-im` **禁止**依赖：spring-ai、webflux、babi-ai。
 
 **前端（已定）**：IM 视图**始终统一在 `babi-ui`，不新增 UI 模块**。一期在 `babi-ui` 内加最小 IM 视图 / 调试页；后续成员、未读、typing 等语义都在同一 UI 内扩展，不拆独立前端工程。
 
@@ -93,7 +93,7 @@ babi (pom)
 
 ### 2.3 SPI 反转：Agent 接入点
 
-`babi-im` 定义 `org.hongxi.babi.im.spi.AgentGateway`（入参 `conversationId` + 内容，出参 Agent 事件流），**一期无实现**；M2 由 `babi-spring` 提供实现 Bean。`babi-im` 侧用 `ObjectProvider<AgentGateway>` 可选注入。
+`babi-im` 定义 `org.hongxi.babi.im.spi.AgentGateway`（入参 `conversationId` + 内容，出参 Agent 事件流），**一期无实现**；M2 由 `babi-ai` 提供实现 Bean。`babi-im` 侧用 `ObjectProvider<AgentGateway>` 可选注入。
 
 效果：IM 内核编译期与运行期都不依赖 AI，AI 是 IM 的一个可选接入方。
 
@@ -101,8 +101,8 @@ babi (pom)
 
 - `babi-im` 自带 `ImAutoConfiguration`（`@AutoConfiguration`），注册于 `babi-im/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`。
 - 条件：`babi.im.enabled=true`（默认 `false`，一期不影响现有行为）。
-- 不绑定 `babi-spring` 的任何 Bean；`AgentGateway` / `PushGateway` 缺失时使用空实现。
-- 长期目标：`babi-im` 可独立起进程（跨进程演进的终点），因此装配上不引用 `babi-spring` 的配置类。
+- 不绑定 `babi-ai` 的任何 Bean；`AgentGateway` / `PushGateway` 缺失时使用空实现。
+- 长期目标：`babi-im` 可独立起进程（跨进程演进的终点），因此装配上不引用 `babi-ai` 的配置类。
 
 ---
 
@@ -570,7 +570,7 @@ MessageEvent
 | `ConversationRegistry` | `LocalConversationRegistry`（在线订阅） | 订阅表 + 持久成员表分离 | #4、#6 |
 | `Authenticator` | `StaticTokenAuthenticator`（可免鉴权） | 账号体系（登录、token 签发、用户表） | #5 |
 | `PushGateway` | `NoOpPushGateway` | 离线推送通道（APNs / FCM / 本地通知） | #6 |
-| `AgentGateway` | **一期无实现** | `babi-spring` 提供实现（M2） | — |
+| `AgentGateway` | **一期无实现** | `babi-ai` 提供实现（M2） | — |
 | `AckTracker` | 内存 pending 表 + 1s 扫描 | 分布式 / 时间轮 | #2、#6 |
 
 **跨进程约束**（一期即须遵守）：
@@ -587,8 +587,8 @@ MessageEvent
 
 | 维度 | 约定 |
 |---|---|
-| 编译依赖 | `babi-im` 不引用 `BabiService`、`ToolEventBus`、`ChatClient`、`PendingConfirmationRegistry`、`babi-spring` 的任何类 |
-| 反向依赖 | `babi-spring` 的现有类**不依赖 im**；一期不改 `BabiAgentController` 及任何现有文件 |
+| 编译依赖 | `babi-im` 不引用 `BabiService`、`ToolEventBus`、`ChatClient`、`PendingConfirmationRegistry`、`babi-ai` 的任何类 |
+| 反向依赖 | `babi-ai` 的现有类**不依赖 im**；一期不改 `BabiAgentController` 及任何现有文件 |
 | 行为影响 | `babi.im.enabled=false`（默认）时，服务行为与现在完全一致 |
 | 会话标识 | **IM 的 `conversationId` 与 AI 的 `sessionId` 用同一字符串空间**（一期默认 `"default"`）。M2 时 `MessageEvent.content` 可直接作为 `BabiService.streamChat(message, sessionId, model)` 入参，零适配 |
 | 线程边界 | IM EventLoop ≠ Reactor 调度器。M2 订阅 `Flux` 必须在 `Schedulers.boundedElastic()`；Reactor 侧事件回 IM 走 `OutboundDispatcher` 单出口 |
@@ -673,7 +673,7 @@ babi:
 | 好友 / 群管理 | 成员与订阅分离（#4）、`0x30–0x3F` 留号 | 新增持久成员表；`ConversationRegistry` 语义不变 |
 | 离线推送 | `PushGateway` SPI（#6）、触发点已就位 | 实现 gateway（APNs / FCM / 本地通知） |
 | 跨进程 / 集群 | 六 SPI 接口化（#6）、`0x40–0x4F` 留号 | 替换为分布式实现；`imExecutor` 分片 |
-| Agent 接入（M2） | `AgentGateway` SPI、`origin` 字段、`0x20–0x2F` 留号 | `babi-spring` 提供实现；AI 消息以 `origin=AGENT` 进同一 seq 流 |
+| Agent 接入（M2） | `AgentGateway` SPI、`origin` 字段、`0x20–0x2F` 留号 | `babi-ai` 提供实现；AI 消息以 `origin=AGENT` 进同一 seq 流 |
 | 私有 TCP 协议（M4） | `ImFrame` 不含长度字段、pipeline 前置检测位 | 插 `ProtocolDetectHandler` + `LengthFieldBasedFrameDecoder`；编解码复用 |
 | 媒体消息 | `contentType` 字段 | 新增类型 + 上传/下载通道 + `max-frame-bytes` 调整 |
 | 消息搜索 | append-only JSONL + 事件模型 | 加索引（本地可先用 SQLite / Lucene） |

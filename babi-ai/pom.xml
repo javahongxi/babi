@@ -9,7 +9,7 @@
         <version>1.0.0</version>
     </parent>
 
-    <artifactId>babi-spring</artifactId>
+    <artifactId>babi-ai</artifactId>
 
     <properties>
         <spring-ai.version>2.1.1</spring-ai.version>
@@ -29,7 +29,7 @@
     </dependencyManagement>
 
     <dependencies>
-        <!-- IM 内核：Netty 长连接、握手鉴权、心跳、连接管理（M0）。babi-spring 单向依赖 babi-im -->
+        <!-- IM 内核：Netty 长连接、握手鉴权、心跳、连接管理（M0）。babi-ai 单向依赖 babi-im -->
         <dependency>
             <groupId>org.hongxi</groupId>
             <artifactId>babi-im</artifactId>

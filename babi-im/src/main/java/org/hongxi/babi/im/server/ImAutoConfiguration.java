@@ -47,7 +47,7 @@ import java.util.concurrent.ScheduledExecutorService;
  * <p>条件：{@code babi.im.enabled=true}（默认关闭，关闭时零影响）。
  *
  * <p>SPI 均标注 {@link ConditionalOnMissingBean}，可被外部实现覆盖；
- * 装配不引用 {@code babi-spring} 的任何 Bean，IM 内核可独立起进程。
+ * 装配不引用 {@code babi-ai} 的任何 Bean，IM 内核可独立起进程。
  *
  * <p>Agent 接入（M2）是**可选**的：{@link AgentGateway} 由 AI 侧实现并注入，
  * 容器里没有该 Bean 时 {@link AgentTurnCoordinator} 持 null gateway，IM 退化为纯消息系统。

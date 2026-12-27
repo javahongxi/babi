@@ -6,7 +6,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * IM 协议体的 JSON 编解码入口。
  *
- * <p>固定使用 Jackson 3（{@code tools.jackson}），与 {@code babi-spring} 保持一致，
+ * <p>固定使用 Jackson 3（{@code tools.jackson}），与 {@code babi-ai} 保持一致，
  * 避免 Jackson 2/3 并存。未知字段忽略，便于协议向后兼容地新增字段。
  */
 public final class ImJson {

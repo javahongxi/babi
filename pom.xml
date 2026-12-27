@@ -18,7 +18,7 @@
 
     <modules>
         <module>babi-im</module>
-        <module>babi-spring</module>
+        <module>babi-ai</module>
     </modules>
 
     <properties>

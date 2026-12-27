@@ -15,7 +15,7 @@ import org.springframework.context.annotation.Configuration;
  * <p>只在 {@code babi.im.enabled=true} 时生效；IM 关闭时容器里没有 {@link AgentGateway}，
  * IM 内核退化为纯消息系统，与 {@code babi.im.agent.enabled} 的运行时开关互为两层保护。
  *
- * <p>依赖方向单向：{@code babi-spring → babi-im}。IM 内核不认识本包的任何类型，
+ * <p>依赖方向单向：{@code babi-ai → babi-im}。IM 内核不认识本包的任何类型，
  * 换一套 AI 实现只需提供另一个 {@link AgentGateway} Bean。
  */
 @Configuration(proxyBeanMethods = false)

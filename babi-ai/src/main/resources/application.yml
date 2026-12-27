@@ -6,7 +6,7 @@ server:
 
 spring:
   application:
-    name: babi-spring
+    name: babi-ai
   codec:
     # 语音识别接口按原始字节接收录音，需放开默认 256KB 的聚合上限
     max-in-memory-size: 16MB

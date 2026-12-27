@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * Configuration properties for tool call limits, mirroring Spring AI's
  * {@code spring.ai.tools.limits.*} which is not applicable here because
- * babi-spring registers a custom {@code ToolCallingManager} bean
+ * babi-ai registers a custom {@code ToolCallingManager} bean
  * (the auto-configuration backs off on {@code @ConditionalOnMissingBean}).
  *
  * <p>Defaults follow Spring AI: a single tool may be called at most 40 times
