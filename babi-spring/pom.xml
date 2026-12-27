@@ -29,6 +29,13 @@
     </dependencyManagement>
 
     <dependencies>
+        <!-- IM 内核：Netty 长连接、握手鉴权、心跳、连接管理（M0）。babi-spring 单向依赖 babi-im -->
+        <dependency>
+            <groupId>org.hongxi</groupId>
+            <artifactId>babi-im</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webflux</artifactId>

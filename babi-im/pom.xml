@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.hongxi</groupId>
+        <artifactId>babi</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>babi-im</artifactId>
+
+    <!--
+      Babi IM 内核（纯 IM，不依赖 AI）：
+        - 禁止依赖 spring-ai / webflux / babi-spring，依赖方向只能是 babi-spring → babi-im
+        - JSON 固定用 Jackson 3（tools.jackson），与 babi-spring 保持一致，避免 Jackson 2/3 并存
+        - netty 版本由 spring-boot-starter-parent 的 BOM 管理，不写版本号
+    -->
+    <dependencies>
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-transport</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-codec-http</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+        <!-- 指标：可选依赖，classpath 上没有 micrometer 时自动跳过 -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-core</artifactId>
+            <optional>true</optional>
+        </dependency>
+    </dependencies>
+</project>

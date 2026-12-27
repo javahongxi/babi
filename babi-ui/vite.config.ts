@@ -12,6 +12,12 @@ export default defineConfig({
         target: 'http://localhost:8888',
         changeOrigin: true,
       },
+      // IM 内核（babi-im）的 Netty WebSocket，路径与 babi.im.path 保持一致
+      '/im': {
+        target: 'ws://localhost:7891',
+        ws: true,
+        changeOrigin: true,
+      },
     },
   },
 

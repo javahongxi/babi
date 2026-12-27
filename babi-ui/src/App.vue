@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, watch } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useChat } from './composables/useChat'
 import { useSpeech } from './composables/useSpeech'
 import { useWorkspace } from './composables/useWorkspace'
@@ -15,6 +15,7 @@ import Sidebar from './components/Sidebar.vue'
 import FilePreview from './components/FilePreview.vue'
 import Lightbox from './components/Lightbox.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
+import ImChatView from './components/ImChatView.vue'
 
 const chat = useChat()
 const speech = useSpeech()
@@ -22,6 +23,21 @@ const workspace = useWorkspace()
 const conn = useConnection()
 const confirmPrefs = useConfirmPrefs()
 const { theme, init: initTheme, toggle: toggleTheme } = useTheme()
+
+// IM 聊天视图用 hash 开关：#im 进入 IM 聊天，其余保持对话视图
+const showIm = ref(window.location.hash === '#im')
+
+function openIm() {
+  window.location.hash = '#im'
+}
+
+function closeIm() {
+  window.location.hash = ''
+}
+
+function onHashChange() {
+  showIm.value = window.location.hash === '#im'
+}
 
 async function toggleRecording() {
   if (speech.recording.value) {
@@ -39,15 +55,20 @@ watch(speech.lastTranscript, (transcript) => {
 onMounted(async () => {
   initTheme()
   conn.init()
+  window.addEventListener('hashchange', onHashChange)
   await chat.loadConfig()
   await workspace.loadTree()
 })
 
-onUnmounted(() => conn.stop())
+onUnmounted(() => {
+  conn.stop()
+  window.removeEventListener('hashchange', onHashChange)
+})
 </script>
 
 <template>
-  <div class="app">
+  <ImChatView v-if="showIm" @close="closeIm" />
+  <div v-else class="app">
     <Transition name="banner">
       <div v-if="conn.isOffline.value" class="offline-banner" role="alert">
         ⚠️ {{ conn.message.value }}
@@ -65,6 +86,7 @@ onUnmounted(() => conn.stop())
       @toggle-theme="toggleTheme"
       @toggle-speak="speech.toggleAutoSpeak"
       @toggle-confirm="confirmPrefs.toggleAutoConfirm"
+      @open-im="openIm"
     />
     <SessionBar
       v-model:session-id="chat.sessionId.value"

@@ -17,6 +17,7 @@
     <url>https://github.com/javahongxi/babi</url>
 
     <modules>
+        <module>babi-im</module>
         <module>babi-spring</module>
     </modules>
 

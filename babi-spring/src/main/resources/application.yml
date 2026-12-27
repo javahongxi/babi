@@ -65,6 +65,15 @@ babi:
       tts-model: cosyvoice-v3-flash
       voice: longanyang
 
+  # IM 内核（babi-im）：独立 Netty WebSocket，与 8888 的 HTTP/SSE 并行。
+  # 调试页在 babi-ui 的 #im；auth-token 留空 = 免鉴权（本地单机调试）。
+  im:
+    enabled: true
+    port: 7891
+    path: /im
+    agent:
+      enabled: true
+
 management:
   endpoints:
     web:
